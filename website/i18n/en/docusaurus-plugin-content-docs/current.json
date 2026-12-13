@@ -1,0 +1,11 @@
+{
+  "version.label": {
+    "message": "Next"
+  },
+  "sidebar.docsSidebar.category.Manual": {
+    "message": "Manual"
+  },
+  "sidebar.docsSidebar.category.Técnico": {
+    "message": "Technical"
+  }
+}

@@ -1,0 +1,32 @@
+Sintonia
+Copyright (C) 2026 Ettore Senatore and contributors
+
+Code: GNU Affero General Public License v3.0 or later (see LICENSE).
+Documentation: Creative Commons Attribution-ShareAlike 4.0 (see LICENSE-DOCS.md).
+Source code: https://github.com/EttoreCSenatore/sintonia
+
+Name and brand
+"Sintonia" and the Sintonia logo identify this project. You may use the name to
+refer to the project and to unmodified builds of it. Modified versions you
+distribute should make clear that they are modified, as the AGPL also requires.
+
+No affiliation
+Sintonia is an independent project. It is not affiliated with, endorsed by or
+sponsored by SteelSeries ApS or HP Inc., and it does not use their code, data or
+services. "SteelSeries", "Arctis", "Sonar" and "OMEN" are trademarks of their
+owners and are mentioned only to say which headset Sintonia works with and which
+apps it takes ideas from.
+
+Third-party data and software
+- The "Nova 7 correction" EQ preset comes from AutoEq (MIT, (c) Jaakko Pasanen),
+  based on a Rtings measurement.
+- Surround uses the MIT KEMAR HRTF from the system's libmysofa; noise reduction
+  uses WebRTC Audio Processing through the system's PipeWire. Neither is shipped
+  with Sintonia.
+- Rust and npm dependencies keep their own licences; CI checks that they are
+  compatible with the AGPL (cargo-deny, scripts/auditar-licencas.py).
+
+---
+
+O Sintonia é um projeto independente, sem ligação com a SteelSeries ApS ou a
+HP Inc., sem o seu apoio ou patrocínio, e não usa código, dados ou serviços delas.

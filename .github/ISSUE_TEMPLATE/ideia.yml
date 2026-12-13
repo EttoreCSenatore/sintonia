@@ -1,0 +1,19 @@
+name: "Ideia / Feature idea"
+description: "Sugira uma melhoria / Suggest an improvement"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Veja antes o roadmap: https://ettorecsenatore.github.io/sintonia/docs/roadmap · Check the roadmap first: https://ettorecsenatore.github.io/sintonia/en/docs/roadmap
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Que problema resolve / What problem does it solve"
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Como seria / What it would look like"
+      description: "Se outro app (Sonar, G Hub, Synapse, EasyEffects…) já faz isso, conte como. / If another app already does it, say how."
+    validations: {required: true}

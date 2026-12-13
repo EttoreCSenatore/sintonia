@@ -326,23 +326,6 @@ pub fn headset(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     power.add(&bt_call);
     page.add(&power);
 
-    let app_group = group("Sintonia", None);
-    let autostart = adw::SwitchRow::new();
-    autostart.set_title("Start with the system");
-    autostart.set_subtitle("Run the service and the tray icon when you log in");
-    autostart.set_active(sintonia_ipc::autostart::is_enabled());
-    {
-        let ctx = ctx.clone();
-        autostart.connect_active_notify(move |r| {
-            if let Err(e) = sintonia_ipc::autostart::set(r.is_active()) {
-                ctx.toast(&format!("{e:#}"));
-                r.set_active(sintonia_ipc::autostart::is_enabled());
-            }
-        });
-    }
-    app_group.add(&autostart);
-    page.add(&app_group);
-
     // Handlers.
     let send = {
         let ctx = ctx.clone();

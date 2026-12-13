@@ -1,0 +1,80 @@
+.hero {
+  padding: 4.5rem 0 3.5rem;
+  text-align: center;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 31px, var(--cd-line) 31px 32px),
+    var(--cd-paper);
+  border-bottom: 3px solid var(--cd-accent);
+}
+
+.title {
+  font-size: clamp(2.5rem, 9vw, 4.5rem);
+  font-weight: 800;
+  color: var(--ifm-color-primary);
+  margin-bottom: 0.5rem;
+}
+
+.tagline {
+  font-size: 1.25rem;
+  opacity: 0.85;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.buttons {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 2rem;
+}
+
+.roles {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
+.role {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  background: var(--cd-card);
+  border: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.25rem;
+  padding: 3rem 0;
+}
+
+.card {
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: var(--cd-card);
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-top: 4px solid var(--ifm-color-primary);
+}
+
+.card h3 {
+  margin-bottom: 0.5rem;
+}
+
+.card p {
+  margin: 0;
+}
+
+.shot {
+  text-align: center;
+  padding: 0 0 4rem;
+}
+
+.shot img {
+  border-radius: 12px;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  max-width: 100%;
+}

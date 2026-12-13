@@ -222,7 +222,7 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
                 was_connected = status.connected;
                 apply_wheel(&mut last_wheel, (status.chatmix_game, status.chatmix_chat));
                 let previous = shared.lock().unwrap().status.replace(status);
-                notify_battery(previous, status);
+                notify_battery(previous, status, &shared.lock().unwrap().config.app);
             }
             DevMsg::Report(Report::ChatMix { game, chat }) => {
                 apply_wheel(&mut last_wheel, (game, chat));
@@ -237,15 +237,16 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
 }
 
 /// Desktop notifications for low battery and a finished charge.
-fn notify_battery(previous: Option<Status>, now: Status) {
+fn notify_battery(previous: Option<Status>, now: Status, app: &sintonia_ipc::AppSettings) {
     let Some(before) = previous else { return };
     if !now.connected || !before.connected {
         return;
     }
     let crossed = |limit: u8| before.battery > limit && now.battery <= limit;
-    let message = if !now.charging && (crossed(15) || crossed(5)) {
+    let low = app.low_battery_percent;
+    let message = if app.notify_low_battery && !now.charging && (crossed(low) || crossed(5)) {
         Some((format!("Headset battery at {}%", now.battery), "critical"))
-    } else if now.charging && now.battery == 100 && before.battery < 100 {
+    } else if app.notify_charged && now.charging && now.battery == 100 && before.battery < 100 {
         Some(("Headset fully charged".to_owned(), "normal"))
     } else {
         None
@@ -369,7 +370,11 @@ fn stream_tick(shared: &SharedRef) {
 fn mic_tick(shared: &SharedRef) {
     let (settings, eq, make_default) = {
         let g = shared.lock().unwrap();
-        (g.config.mic, g.config.mic_eq.clone(), g.config.make_default)
+        (
+            g.config.mic,
+            g.config.mic_eq.clone(),
+            g.config.app.make_default_input,
+        )
     };
     let mut mic = MIC.lock().unwrap();
     if !settings.enabled {
@@ -424,8 +429,12 @@ fn mic_tick(shared: &SharedRef) {
     g.mic_error = error;
 }
 
+/// Give the default input back: the one from before Sintonia Mic, or the
+/// headset's own mic when that is unknown (e.g. after a restart).
 fn restore_default_source() {
-    if let Some(name) = PREVIOUS_SOURCE.lock().unwrap().take()
+    let previous = PREVIOUS_SOURCE.lock().unwrap().take();
+    let name = previous.or_else(|| audio::find_headset_source().ok().flatten());
+    if let Some(name) = name
         && audio::set_default_source(&name).is_ok()
     {
         log(format!("default input restored to {name}"));
@@ -454,7 +463,7 @@ fn start_audio(
     let (make_default, wheel) = {
         let g = shared.lock().unwrap();
         (
-            g.config.make_default,
+            g.config.app.make_default_output,
             g.status.map(|s| (s.chatmix_game, s.chatmix_chat)),
         )
     };
@@ -636,7 +645,7 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
                 g.config.save()?;
                 (
                     g.config.eq.get(&Channel::Game).cloned().unwrap_or_default(),
-                    g.config.make_default,
+                    g.config.app.make_default_output,
                     g.status.map(|s| (s.chatmix_game, s.chatmix_chat)),
                 )
             };
@@ -671,6 +680,35 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             };
             if !running {
                 stream_tick(shared); // start or stop it
+            }
+            Response::Ok
+        }
+        Request::SetApp { app } => {
+            let app = app.clamped();
+            let before = {
+                let mut g = shared.lock().unwrap();
+                let before = g.config.app;
+                g.config.app = app;
+                g.config.save()?;
+                before
+            };
+            // Default devices follow the switches right away.
+            if app.make_default_output != before.make_default_output
+                && MIXER.lock().unwrap().is_some()
+            {
+                if app.make_default_output {
+                    audio::set_default_sink(&audio::sink_name(Channel::Game))?;
+                } else if let Some(sink) = audio::find_headset_sink()? {
+                    audio::set_default_sink(&sink)?;
+                }
+            }
+            if app.make_default_input != before.make_default_input && MIC.lock().unwrap().is_some()
+            {
+                if app.make_default_input {
+                    audio::set_default_source(sintonia_ipc::mic::MIC_SOURCE)?;
+                } else {
+                    restore_default_source();
+                }
             }
             Response::Ok
         }
@@ -726,6 +764,8 @@ fn state(shared: &SharedRef) -> State {
         surround: g.config.surround,
         surround_available: audio::sofa_file().is_some(),
         stream: g.config.stream,
+        app: g.config.app,
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         stream_error: g.stream_error.clone(),
         eq: Channel::ALL
             .iter()

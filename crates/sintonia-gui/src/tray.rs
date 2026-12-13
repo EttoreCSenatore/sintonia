@@ -5,6 +5,7 @@ use ksni::menu::{MenuItem, StandardItem};
 pub enum TrayCmd {
     Toggle,
     Show,
+    Settings,
     Quit,
 }
 
@@ -57,6 +58,15 @@ impl ksni::Tray for Tray {
                 icon_name: "audio-headset".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send_blocking(TrayCmd::Show);
+                }),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: "Settings…".into(),
+                icon_name: "preferences-system".into(),
+                activate: Box::new(|t: &mut Self| {
+                    let _ = t.tx.send_blocking(TrayCmd::Settings);
                 }),
                 ..Default::default()
             }

@@ -4,13 +4,11 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use sintonia_ipc::{Channel, ChannelEq, MicSettings, Setting, StreamSettings};
+use sintonia_ipc::{AppSettings, Channel, ChannelEq, MicSettings, Setting, StreamSettings};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Make "Sintonia Game" the default output while the daemon runs.
-    pub make_default: bool,
     /// How often to ask the headset for battery status (the wheel is pushed).
     pub poll_ms: u64,
     /// Headset settings, re-applied every time the headset connects.
@@ -28,6 +26,8 @@ pub struct Config {
     pub surround: bool,
     /// Streamer mode ("Sintonia Stream").
     pub stream: StreamSettings,
+    /// Settings dialog: defaults, notifications, window behaviour.
+    pub app: AppSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -49,7 +49,6 @@ impl Default for Config {
             channel: c,
         };
         Self {
-            make_default: true,
             poll_ms: 1000,
             settings: Vec::new(),
             eq: BTreeMap::new(),
@@ -58,6 +57,7 @@ impl Default for Config {
             mic_eq: ChannelEq::default(),
             surround: false,
             stream: StreamSettings::default(),
+            app: AppSettings::default(),
             routes: vec![
                 route("discord", Channel::Chat),
                 route("vesktop", Channel::Chat),
