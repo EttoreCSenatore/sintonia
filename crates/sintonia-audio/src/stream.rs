@@ -19,7 +19,7 @@ use sintonia_ipc::{Channel, StreamSettings};
 
 use super::{CONF_HEADER, q, set_props, sink_name};
 
-const INPUT: &str = "sintonia_stream_in";
+pub(crate) const INPUT: &str = "sintonia_stream_in";
 
 /// Graph inputs in port order: (gain node, mixer it feeds, mixer input).
 fn inputs() -> Vec<(String, &'static [&'static str])> {
@@ -67,6 +67,10 @@ fn conf() -> String {
         node.name = {input}
         node.description = "Sintonia Stream mix"
         node.autoconnect = false
+        # Passive: the links from the channel monitors and the mic must not
+        # keep them (and the headset) running. The mix only runs while
+        # something records "Sintonia Stream".
+        node.passive = true
         audio.channels = {count}
         audio.position = [ {positions} ]
       }}
@@ -141,7 +145,7 @@ fn pw_link(args: &[&str]) -> Result<String> {
 }
 
 /// Existing links as (output port, input port).
-fn current_links() -> Result<HashSet<(String, String)>> {
+pub fn current_links() -> Result<HashSet<(String, String)>> {
     let mut set = HashSet::new();
     let mut from = String::new();
     for line in pw_link(&["-l"])?.lines() {
@@ -157,19 +161,24 @@ fn current_links() -> Result<HashSet<(String, String)>> {
 /// The running stream mix. Dropping it removes "Sintonia Stream".
 pub struct StreamMix {
     child: Child,
+    /// Something records "Sintonia Stream": only then are the channel
+    /// monitors and the mic linked in, so they don't run for nothing.
+    wanted: bool,
 }
 
 impl StreamMix {
     pub fn start(s: &StreamSettings) -> Result<Self> {
         let child = super::spawn_pipewire("stream.conf", &conf())?;
-        let mut me = Self { child };
+        let mut me = Self {
+            child,
+            wanted: false,
+        };
         for _ in 0..50 {
             if pw_link(&["-i"])?
                 .lines()
                 .any(|l| l == format!("{INPUT}:input_AUX0"))
             {
                 me.update(s)?;
-                me.link()?;
                 return Ok(me);
             }
             sleep(Duration::from_millis(100));
@@ -181,9 +190,24 @@ impl StreamMix {
         set_props(&params(s), || super::node_id("source-outputs", INPUT))
     }
 
-    /// Alive, with every monitor linked (adds missing links).
+    /// Alive, and with every monitor linked if wanted (adds missing links).
     pub fn healthy(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None)) && self.link().is_ok()
+        matches!(self.child.try_wait(), Ok(None)) && (!self.wanted || self.link().is_ok())
+    }
+
+    /// Mix only while something records "Sintonia Stream".
+    pub fn demand(&mut self, wanted: bool) -> Result<()> {
+        self.wanted = wanted;
+        if wanted {
+            return self.link();
+        }
+        let prefix = format!("{INPUT}:");
+        for (from, to) in current_links()? {
+            if to.starts_with(&prefix) {
+                Command::new("pw-link").args(["-d", &from, &to]).output()?;
+            }
+        }
+        Ok(())
     }
 
     fn link(&mut self) -> Result<()> {

@@ -4,6 +4,11 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-13
+
+### Fixed / Corrigido
+- **CPU use when nothing needs it**: Sintonia Mic and the stream mix are now connected only while an app records them (watched live with `pw-link -m`), and the mic asks for a 1024-sample quantum. Before, they kept the headset mic, WebRTC and all four channels running at a 256-sample quantum all the time (~30 % of a core); now idle channels and the mic cost nothing (~4 % total with music playing). / **Uso de CPU sem necessidade**: o Sintonia Mic e a mixagem de stream agora só ficam ligados enquanto algum app grava deles (acompanhado ao vivo com `pw-link -m`), e o microfone pede quantum de 1024 amostras. Antes eles mantinham o microfone do headset, o WebRTC e os quatro canais rodando com quantum de 256 o tempo todo (~30 % de um núcleo); agora canais parados e o microfone não gastam nada (~4 % no total tocando música).
+
 ## [0.7.0] - 2026-12-13
 
 ### Added / Adicionado

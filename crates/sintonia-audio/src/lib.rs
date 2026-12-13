@@ -15,6 +15,30 @@ mod stream;
 pub use mic::{MicChain, find_headset_source};
 pub use stream::StreamMix;
 
+/// Which of Sintonia's sources something is recording right now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Recorded {
+    /// An app records "Sintonia Mic" (the stream mix is not counted).
+    pub mic: bool,
+    /// An app (OBS…) records "Sintonia Stream".
+    pub stream: bool,
+}
+
+pub fn recorded() -> Result<Recorded> {
+    use sintonia_ipc::{mic::MIC_SOURCE, stream::STREAM_SOURCE};
+    let links = stream::current_links()?;
+    let feeds = |node: &str, except: &str| {
+        let (node, except) = (format!("{node}:"), format!("{except}:"));
+        links
+            .iter()
+            .any(|(from, to)| from.starts_with(&node) && !to.starts_with(&except))
+    };
+    Ok(Recorded {
+        mic: feeds(MIC_SOURCE, stream::INPUT),
+        stream: feeds(STREAM_SOURCE, stream::INPUT),
+    })
+}
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};

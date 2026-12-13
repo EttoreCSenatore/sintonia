@@ -45,6 +45,17 @@ Mais um *filter-chain* com 9 entradas sem conexão automática. O Sintonia liga 
 
 O Sintonia Mic são dois processos do PipeWire. O primeiro roda a redução de ruído WebRTC no microfone do headset (módulo *echo-cancel*, sem usar o caminho do eco). O segundo aplica o ganho e o EQ e fornece a fonte "Sintonia Mic". Mudar uma opção do WebRTC reinicia só o primeiro, então os apps não perdem o microfone.
 
+## Só gasta CPU quando alguém ouve
+
+O PipeWire processa, a cada ciclo, todo nó ligado a algo que está tocando ou gravando. Por isso o Sintonia só liga o microfone tratado e a mixagem de stream quando alguém usa:
+
+- a ligação entre as duas etapas do **Sintonia Mic** só existe enquanto algum app grava "Sintonia Mic" (ou o OBS grava a live com o microfone ligado nela); sem isso, o microfone do headset e o WebRTC ficam parados;
+- os monitores dos canais só são ligados à **mixagem de stream** enquanto algo grava "Sintonia Stream";
+- o serviço acompanha as ligações ao vivo com `pw-link -m`, então o microfone liga em cerca de 0,1 s quando um app começa a gravar;
+- as saídas dos canais são passivas (um canal sem app tocando não roda), e o microfone pede quantum de 1024 amostras em vez dos 480 do WebRTC, que levavam o grafo todo a 256.
+
+Com música tocando e nada gravando, todos os processos do PipeWire juntos usam cerca de 4 % de um núcleo.
+
 ## Recuperação
 
 A cada ~2 s o serviço confere se os canais, o microfone e a mixagem de stream estão de pé e os recria se o PipeWire ou o dongle voltarem.
