@@ -38,6 +38,10 @@ fn log(msg: impl AsRef<str>) {
 }
 
 fn main() -> Result<()> {
+    // One daemon per user: a second one would create duplicate channels.
+    if UnixStream::connect(sintonia_ipc::socket_path()).is_ok() {
+        anyhow::bail!("another sintoniad is already running");
+    }
     let config = Config::load()?;
     let shared: SharedRef = Arc::new(Mutex::new(Shared {
         config,
@@ -58,7 +62,12 @@ fn main() -> Result<()> {
         let (shared, tx) = (shared.clone(), dev_tx.clone());
         thread::spawn(move || {
             if let Err(e) = ipc_server(shared, tx) {
+                // Without the socket nothing can control us: exit cleanly so
+                // the channels are removed and systemd can restart us.
                 log(format!("IPC server stopped: {e:#}"));
+                let _ = std::process::Command::new("kill")
+                    .args(["-TERM", &std::process::id().to_string()])
+                    .status();
             }
         });
     }
