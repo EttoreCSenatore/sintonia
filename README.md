@@ -68,9 +68,9 @@ Settings are in `~/.config/sintonia/config.toml`.
 ## How it works
 `sintoniad` talks to the headset over hidraw ([protocol](docs/PROTOCOL.md)) and
 creates one PipeWire filter-chain per channel: apps play into the virtual sink,
-the chain applies the channel's EQ and plays into the headset. EQ changes apply
-live; changing a band's filter type rebuilds only that channel, keeping its volume
-and apps. The wheel sets the volume of each chain's output, so the channel volumes you set in your desktop mixer are left alone.
+the chain applies the channel's EQ and plays into the headset. Every band holds
+all six filter types, with the unused ones set to pass audio through unchanged, so
+every EQ change (presets included) applies live, without interrupting playback. The wheel sets the volume of each chain's output, so the channel volumes you set in your desktop mixer are left alone.
 When the daemon stops, the channels disappear and your previous default output
 comes back.
 

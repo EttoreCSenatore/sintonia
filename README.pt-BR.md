@@ -71,9 +71,10 @@ As configurações ficam em `~/.config/sintonia/config.toml`.
 ## Como funciona
 O `sintoniad` conversa com o headset via hidraw ([protocolo](docs/PROTOCOL.pt-BR.md))
 e cria um filter-chain do PipeWire por canal: os apps tocam no sink virtual, a
-cadeia aplica o EQ do canal e toca no headset. Mudanças no EQ valem na hora;
-trocar o tipo de filtro de uma banda recria só aquele canal, mantendo o volume e
-os apps dele. A roda ajusta o volume da saída de cada cadeia, então
+cadeia aplica o EQ do canal e toca no headset. Cada banda tem os seis tipos de
+filtro, com os que não estão em uso ajustados para não alterar o som, então toda
+mudança no EQ (inclusive trocar de preset) vale na hora, sem interromper o que
+está tocando. A roda ajusta o volume da saída de cada cadeia, então
 os volumes de canal que você define no mixer do desktop não são alterados.
 Quando o daemon para, os canais somem e a sua saída padrão anterior volta.
 

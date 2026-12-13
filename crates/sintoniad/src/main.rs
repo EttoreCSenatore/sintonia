@@ -465,19 +465,8 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
                 g.config.eq.insert(channel, eq.clone());
                 g.config.save()?;
             }
-            let rebuilt = match MIXER.lock().unwrap().as_mut() {
-                Some(m) => m.set_eq(channel, &eq)?,
-                None => false, // saved; applied when the channels start
-            };
-            if rebuilt {
-                let wheel = shared
-                    .lock()
-                    .unwrap()
-                    .status
-                    .map(|s| (s.chatmix_game, s.chatmix_chat));
-                if let Some((g, c)) = wheel {
-                    audio::set_wheel(&audio::wheel_levels(g, c))?;
-                }
+            if let Some(m) = MIXER.lock().unwrap().as_mut() {
+                m.set_eq(channel, &eq)?; // otherwise saved; applied when channels start
             }
             Response::Ok
         }

@@ -187,11 +187,6 @@ impl ChannelEq {
             .collect()
     }
 
-    /// Filter types in order: changing these needs a rebuilt graph.
-    pub fn structure(&self) -> Vec<FilterKind> {
-        self.effective_bands().iter().map(|b| b.kind).collect()
-    }
-
     pub fn effective_preamp(&self) -> f32 {
         if self.enabled { self.preamp } else { 0.0 }
     }
@@ -481,9 +476,15 @@ mod tests {
         assert!(eq.response_db(100.0).abs() < 0.5);
         eq.preamp = -3.0;
         assert!((eq.response_db(1000.0) - 3.0).abs() < 0.01);
-        // Turning the EQ off makes it transparent, and every band a peak.
+        // Turning the EQ off makes it transparent.
         eq.enabled = false;
-        assert!(eq.is_flat() && eq.structure().iter().all(|k| *k == FilterKind::Peaking));
+        assert!(
+            eq.is_flat()
+                && eq
+                    .effective_bands()
+                    .iter()
+                    .all(|b| b.kind == FilterKind::Peaking)
+        );
     }
 
     #[test]
