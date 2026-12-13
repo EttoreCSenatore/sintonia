@@ -6,7 +6,7 @@ App de controle para Linux do headset sem fio **SteelSeries Arctis Nova 7**,
 que não tem software oficial para Linux. O Sintonia quer fazer o que o
 SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGPL-3.0.
 
-## O que já funciona (v0.1)
+## O que já funciona (v0.2)
 - Nível de bateria, se está carregando, headset ligado/desligado
 - Configurações do headset: sidetone, volume do mic, LED do mic, limitador de
   volume, desligamento automático, opções de Bluetooth, EQ de 10 bandas no
@@ -14,13 +14,23 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
 - Saídas virtuais estilo Sonar **Game, Chat, Media, Aux**, com volume e mudo por
   canal e roteamento automático por app (Discord → Chat, Spotify → Media, …)
 - A **roda ChatMix** equilibra Game e Chat, como no Windows
+- **App de desktop** (GTK4 / libadwaita) com as páginas Mixer, Headset,
+  Equalizador e Roteamento, mais um **ícone na bandeja** com bateria e roda
+- Notificações de bateria baixa (15 % e 5 %) e de carga completa
 
-Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos: app de
-desktop e bandeja, EQ paramétrico, supressão de ruído no mic, surround virtual,
+| Mixer | Headset |
+|---|---|
+| ![Mixer](docs/screenshots/mixer.png) | ![Headset](docs/screenshots/headset.png) |
+| **Equalizador** | **Roteamento** |
+| ![Equalizador](docs/screenshots/eq.png) | ![Roteamento](docs/screenshots/routing.png) |
+
+Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos: EQ
+paramétrico por canal, supressão de ruído no mic, surround virtual,
 modo streamer, perfis automáticos.
 
 ## Instalação
-Precisa de Rust, PipeWire com `pipewire-pulse` (para o `pactl`) e `pw-loopback`.
+Precisa de Rust, GTK 4 e libadwaita, PipeWire com `pipewire-pulse` (para o `pactl`),
+`pw-loopback` e `notify-send` (libnotify) para as notificações.
 
 ```bash
 ./dist/install.sh
@@ -28,9 +38,15 @@ Precisa de Rust, PipeWire com `pipewire-pulse` (para o `pactl`) e `pw-loopback`.
 
 O script compila o Sintonia, instala em `~/.local/bin`, adiciona uma regra udev
 (pede sudo uma vez) que dá acesso ao headset para o usuário logado, e inicia o
-serviço de usuário `sintoniad`.
+serviço de usuário `sintoniad`. Também coloca o Sintonia no menu de apps e
+inicia o ícone da bandeja no login (apague `~/.config/autostart/sintonia-gui.desktop`
+se não quiser).
 
 ## Uso
+Abra o **Sintonia** pelo menu de apps ou clique no ícone da bandeja. Fechar a
+janela mantém o ícone na bandeja; para sair, use o menu dele. Os mesmos controles
+estão na CLI:
+
 ```bash
 sintonia                      # status: bateria, roda, canais, streams
 sintonia sidetone medium

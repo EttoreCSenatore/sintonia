@@ -1,0 +1,260 @@
+//! sintonia-gui: desktop window and tray icon for the Sintonia daemon.
+//!
+//! `sintonia-gui --hidden` starts in the tray only (used for autostart).
+//! Closing the window keeps the tray running; quit from the tray menu.
+
+mod ctx;
+mod pages;
+mod tray;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use gtk::glib;
+use ksni::blocking::TrayMethods;
+use sintonia_ipc::State;
+
+use ctx::{Ctx, fetch_state};
+use tray::{Tray, TrayCmd};
+
+const APP_ID: &str = "io.github.EttoreCSenatore.Sintonia";
+
+fn main() -> glib::ExitCode {
+    gtk::gio::resources_register_include!("sintonia.gresource").expect("bundled resources");
+    let hidden = std::env::args().any(|a| a == "--hidden");
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    let started = Rc::new(Cell::new(false));
+    app.connect_activate(move |app| {
+        // A second launch re-activates the running instance: show the window.
+        if let Some(win) = app
+            .active_window()
+            .or_else(|| app.windows().into_iter().next())
+        {
+            win.present();
+            return;
+        }
+        if started.replace(true) {
+            return;
+        }
+        build(app, !hidden);
+    });
+    // GTK must not see our own flags.
+    let argv0 = std::env::args().next().unwrap_or_default();
+    app.run_with_args(&[argv0])
+}
+
+fn build(app: &adw::Application, show: bool) {
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::IconTheme::for_display(&display)
+            .add_resource_path("/io/github/EttoreCSenatore/Sintonia/icons");
+    }
+    let toasts = adw::ToastOverlay::new();
+    let ctx = Ctx::new(toasts.clone());
+
+    let stack = adw::ViewStack::new();
+    let (mixer, u1) = pages::mixer(&ctx);
+    let (headset, u2) = pages::headset(&ctx);
+    let (eq, u3) = pages::equalizer(&ctx);
+    let (routing, u4) = pages::routing(&ctx);
+    stack.add_titled_with_icon(&mixer, Some("mixer"), "Mixer", "audio-volume-high-symbolic");
+    stack.add_titled_with_icon(
+        &headset,
+        Some("headset"),
+        "Headset",
+        "audio-headset-symbolic",
+    );
+    stack.add_titled_with_icon(&eq, Some("eq"), "Equalizer", "sintonia-equalizer-symbolic");
+    stack.add_titled_with_icon(
+        &routing,
+        Some("routing"),
+        "Routing",
+        "sintonia-routing-symbolic",
+    );
+    let updaters: Rc<Vec<pages::Updater>> = Rc::new(vec![u1, u2, u3, u4]);
+    // Open on a given page: mixer, headset, eq, routing (handy for screenshots).
+    if let Ok(page) = std::env::var("SINTONIA_PAGE") {
+        stack.set_visible_child_name(&page);
+    }
+
+    let switcher = adw::ViewSwitcher::new();
+    switcher.set_stack(Some(&stack));
+    switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&switcher));
+    let battery = gtk::Label::new(None);
+    battery.add_css_class("dim-label");
+    header.pack_start(&battery);
+
+    let banner = adw::Banner::new("");
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.add_top_bar(&banner);
+    toasts.set_child(Some(&stack));
+    view.set_content(Some(&toasts));
+
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Sintonia")
+        .icon_name("audio-headset")
+        .default_width(820)
+        .default_height(780)
+        .content(&view)
+        .build();
+    window.set_hide_on_close(true);
+
+    // Keep running in the tray when the window is closed.
+    let hold = Rc::new(RefCell::new(Some(app.hold())));
+
+    // Tray icon on its own thread; commands come back through a channel.
+    let (tx, rx) = async_channel::unbounded::<TrayCmd>();
+    let screenshot = std::env::var("SINTONIA_SCREENSHOT").ok();
+    let tray_result = if screenshot.is_some() {
+        Err(ksni::Error::WontShow)
+    } else {
+        (Tray {
+            tx,
+            summary: "Starting…".into(),
+            low_battery: false,
+        })
+        .spawn()
+    };
+    let tray = match tray_result {
+        Ok(handle) => Some(handle),
+        Err(e) => {
+            eprintln!("sintonia-gui: no tray icon ({e}); closing the window quits");
+            hold.borrow_mut().take();
+            window.set_hide_on_close(false);
+            None
+        }
+    };
+    {
+        let (window, app, hold) = (window.clone(), app.clone(), hold.clone());
+        glib::spawn_future_local(async move {
+            while let Ok(cmd) = rx.recv().await {
+                match cmd {
+                    TrayCmd::Toggle if window.is_visible() => window.set_visible(false),
+                    TrayCmd::Toggle | TrayCmd::Show => window.present(),
+                    TrayCmd::Quit => {
+                        hold.borrow_mut().take();
+                        app.quit();
+                    }
+                }
+            }
+        });
+    }
+
+    // Poll the daemon: often while the window is open, rarely in the tray.
+    let busy = Rc::new(Cell::new(false));
+    let apply = {
+        let (ctx, updaters, banner, battery) = (
+            ctx.clone(),
+            updaters.clone(),
+            banner.clone(),
+            battery.clone(),
+        );
+        move |result: Result<State, String>| {
+            let summary = match &result {
+                Ok(st) => {
+                    match &st.audio_error {
+                        Some(e) => {
+                            banner.set_title(&format!("Audio channels are not running: {e}"));
+                            banner.set_revealed(true);
+                        }
+                        None => banner.set_revealed(false),
+                    }
+                    ctx.updating.set(true);
+                    for u in updaters.iter() {
+                        u(st);
+                    }
+                    ctx.updating.set(false);
+                    summarize(st)
+                }
+                Err(e) => {
+                    banner.set_title(&format!("Can’t reach the Sintonia service. {e}"));
+                    banner.set_revealed(true);
+                    ("Service not running".to_owned(), false)
+                }
+            };
+            battery.set_label(&summary.0);
+            if let Some(tray) = &tray {
+                tray.update(|t| {
+                    t.summary = summary.0.clone();
+                    t.low_battery = summary.1;
+                });
+            }
+        }
+    };
+    let apply = Rc::new(apply);
+    let refresh: Rc<dyn Fn()> = {
+        let (busy, apply) = (busy.clone(), apply.clone());
+        Rc::new(move || {
+            if busy.replace(true) {
+                return;
+            }
+            let (busy, apply) = (busy.clone(), apply.clone());
+            glib::spawn_future_local(async move {
+                let result = fetch_state().await;
+                apply(result);
+                busy.set(false);
+            });
+        })
+    };
+    *ctx.refresh.borrow_mut() = Some(refresh.clone());
+    refresh();
+    let tick = Cell::new(0u32);
+    {
+        let window = window.clone();
+        glib::timeout_add_local(Duration::from_millis(700), move || {
+            let t = tick.get().wrapping_add(1);
+            tick.set(t);
+            if window.is_visible() || t.is_multiple_of(15) {
+                refresh();
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    if show || screenshot.is_some() {
+        window.present();
+    }
+    if let Some(path) = screenshot {
+        // Docs/testing aid: render the window to a PNG once data has loaded, then quit.
+        let (window, app) = (window.clone(), app.clone());
+        glib::timeout_add_local_once(Duration::from_millis(2500), move || {
+            if let Err(e) = save_png(&window, &path) {
+                eprintln!("sintonia-gui: screenshot failed: {e}");
+            }
+            app.quit();
+        });
+    }
+}
+
+fn save_png(window: &adw::ApplicationWindow, path: &str) -> Result<(), String> {
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, window.width() as f64, window.height() as f64);
+    let node = snapshot.to_node().ok_or("nothing to render")?;
+    let renderer = window.renderer().ok_or("no renderer")?;
+    renderer
+        .render_texture(&node, None)
+        .save_to_png(path)
+        .map_err(|e| e.to_string())
+}
+
+/// One line for the header and the tray, plus whether the battery is low.
+fn summarize(st: &State) -> (String, bool) {
+    match (&st.device, st.status) {
+        (None, _) => ("Dongle not found".into(), false),
+        (Some(_), Some(s)) if s.connected => {
+            let charge = if s.charging { " ⚡" } else { "" };
+            (
+                format!("🎧 {}%{charge}", s.battery),
+                !s.charging && s.battery <= 15,
+            )
+        }
+        (Some(_), Some(_)) => ("Headset off".into(), false),
+        (Some(_), None) => ("Connecting…".into(), false),
+    }
+}

@@ -1,6 +1,8 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use sintonia_ipc::{CallAction, Channel, Request, Response, Setting, State, call};
+use sintonia_ipc::{
+    CallAction, Channel, EQ_PRESETS as PRESETS, Request, Response, Setting, State, call,
+};
 
 #[derive(Parser)]
 #[command(
@@ -90,23 +92,6 @@ impl From<Ch> for Channel {
     }
 }
 
-/// Client-side EQ presets (from SteelSeries GG / HeadsetControl).
-const PRESETS: &[(&str, [f32; 10])] = &[
-    ("flat", [0.0; 10]),
-    (
-        "bass",
-        [3.5, 5.5, 4.0, 1.0, -1.5, -1.5, -1.0, -1.0, -1.0, -1.0],
-    ),
-    (
-        "focus",
-        [-5.0, -3.5, -1.0, -3.5, -2.5, 4.0, 6.0, -3.5, 0.0, 0.0],
-    ),
-    (
-        "smiley",
-        [3.0, 3.5, 1.5, -1.5, -4.0, -4.0, -2.5, 1.5, 3.0, 4.0],
-    ),
-];
-
 fn main() {
     if let Err(e) = run() {
         eprintln!("error: {e:#}");
@@ -175,7 +160,7 @@ fn parse_eq(values: &[String]) -> Result<[f32; 10]> {
         return Ok(*g);
     }
     if values.len() != 10 {
-        let names: Vec<_> = PRESETS.iter().map(|(n, _)| *n).collect();
+        let names: Vec<_> = PRESETS.iter().map(|(n, _)| n.to_lowercase()).collect();
         bail!("give 10 gains in dB or a preset: {}", names.join(", "));
     }
     let mut out = [0.0; 10];

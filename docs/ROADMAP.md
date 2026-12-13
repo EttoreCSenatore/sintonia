@@ -25,12 +25,13 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 - ✅ Self-healing: rebuilds channels when the dongle/PipeWire comes back
 - ✅ systemd user service, install script
 
-## S2 — Desktop app ⏳
-- GTK4 / libadwaita window: Mixer, Headset, Equalizer, Mic, Routing pages
-- Tray icon (StatusNotifierItem, works on KDE): battery, wheel, quick mute
-- Notifications: low battery, headset on/off, charging done
+## S2 — Desktop app (v0.2)
+- ✅ GTK4 / libadwaita window: Mixer, Headset, Equalizer, Routing pages (Mic page comes with S4)
+- ✅ Tray icon (StatusNotifierItem, works on KDE): battery, low-battery icon, open/quit
+- ✅ Notifications: low battery (15 %, 5 %), charging done
+- 📋 Quick mute and wheel readout in the tray menu; headset on/off notifications
 
-## S3 — Sonar EQ 📋
+## S3 — Sonar EQ ⏳
 - Per-channel parametric EQ (up to 10 bands: peak, shelves, high/low pass, Q) via PipeWire filter-chain, live updates
 - Preset library per channel, import/export; game presets like Sonar's
 - AutoEQ correction curve for the Nova 7 (from other apps, not in Sonar)

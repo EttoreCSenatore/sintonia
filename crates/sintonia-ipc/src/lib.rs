@@ -113,6 +113,25 @@ pub enum Response {
     Error { message: String },
 }
 
+/// On-device EQ presets (from SteelSeries GG / HeadsetControl), gains in dB.
+pub const EQ_PRESETS: &[(&str, [f32; 10])] = &[
+    ("Flat", [0.0; 10]),
+    (
+        "Bass",
+        [3.5, 5.5, 4.0, 1.0, -1.5, -1.5, -1.0, -1.0, -1.0, -1.0],
+    ),
+    (
+        "Focus",
+        [-5.0, -3.5, -1.0, -3.5, -2.5, 4.0, 6.0, -3.5, 0.0, 0.0],
+    ),
+    (
+        "Smiley",
+        [3.0, 3.5, 1.5, -1.5, -4.0, -4.0, -2.5, 1.5, 3.0, 4.0],
+    ),
+];
+
+pub use sintonia_device::EQ_BANDS_HZ;
+
 pub fn socket_path() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)

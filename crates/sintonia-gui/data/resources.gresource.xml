@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/EttoreCSenatore/Sintonia/icons/scalable/actions">
+    <file preprocess="xml-stripblanks" alias="sintonia-equalizer-symbolic.svg">icons/sintonia-equalizer-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="sintonia-routing-symbolic.svg">icons/sintonia-routing-symbolic.svg</file>
+  </gresource>
+</gresources>

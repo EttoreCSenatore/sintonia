@@ -1,0 +1,17 @@
+[package]
+name = "sintonia-gui"
+description = "Desktop app and tray icon for Sintonia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+adw = { version = "0.9.2", package = "libadwaita", features = ["v1_7"] }
+anyhow.workspace = true
+async-channel = "2.5.0"
+gtk = { version = "0.11.5", package = "gtk4", features = ["v4_18"] }
+ksni = { version = "0.3.9", features = ["blocking"] }
+sintonia-ipc.workspace = true
+
+[build-dependencies]
+glib-build-tools = "0.22.8"

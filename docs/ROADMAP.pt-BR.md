@@ -25,12 +25,13 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 - ✅ Se recupera sozinho quando o dongle/PipeWire volta
 - ✅ Serviço systemd de usuário, script de instalação
 
-## S2 — App de desktop ⏳
-- Janela GTK4 / libadwaita: páginas Mixer, Headset, Equalizador, Mic, Roteamento
-- Ícone na bandeja (StatusNotifierItem, funciona no KDE): bateria, roda, mudo rápido
-- Notificações: bateria baixa, headset ligado/desligado, carga completa
+## S2 — App de desktop (v0.2)
+- ✅ Janela GTK4 / libadwaita: páginas Mixer, Headset, Equalizador, Roteamento (a página do Mic vem com o S4)
+- ✅ Ícone na bandeja (StatusNotifierItem, funciona no KDE): bateria, ícone de bateria baixa, abrir/sair
+- ✅ Notificações: bateria baixa (15 %, 5 %), carga completa
+- 📋 Mudo rápido e leitura da roda no menu da bandeja; avisos de headset ligado/desligado
 
-## S3 — EQ do Sonar 📋
+## S3 — EQ do Sonar ⏳
 - EQ paramétrico por canal (até 10 bandas: pico, shelves, passa-altas/baixas, Q) via filter-chain do PipeWire, ao vivo
 - Biblioteca de presets por canal, importar/exportar; presets de jogos como no Sonar
 - Curva de correção AutoEQ para o Nova 7 (de outros apps, não existe no Sonar)

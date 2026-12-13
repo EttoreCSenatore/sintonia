@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sintonia (tray)
+Exec=sintonia-gui --hidden
+Icon=audio-headset
+Terminal=false
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

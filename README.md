@@ -6,7 +6,7 @@ Linux control app for the **SteelSeries Arctis Nova 7** wireless headset, which
 has no official Linux software. Sintonia aims to do what SteelSeries GG and
 Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 
-## What works today (v0.1)
+## What works today (v0.2)
 - Battery level, charging state, headset on/off
 - Headset settings: sidetone, mic volume, mic LED, volume limiter, auto-off,
   Bluetooth options, on-device 10-band EQ with presets. They are saved and
@@ -14,12 +14,21 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 - Sonar-style virtual outputs **Game, Chat, Media, Aux**, with per-channel volume
   and mute, automatic app routing (Discord → Chat, Spotify → Media, …)
 - The **ChatMix wheel** balances Game and Chat, like on Windows
+- **Desktop app** (GTK4 / libadwaita) with Mixer, Headset, Equalizer and Routing
+  pages, plus a **tray icon** with battery and wheel status
+- Notifications for low battery (15 % and 5 %) and a finished charge
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: desktop app and tray,
-parametric EQ, mic noise suppression, virtual surround, streamer mode, auto profiles.
+| Mixer | Headset |
+|---|---|
+| ![Mixer](docs/screenshots/mixer.png) | ![Headset](docs/screenshots/headset.png) |
+| **Equalizer** | **Routing** |
+| ![Equalizer](docs/screenshots/eq.png) | ![Routing](docs/screenshots/routing.png) |
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: per-channel parametric EQ, mic noise suppression, virtual surround, streamer mode, auto profiles.
 
 ## Install
-Needs Rust, PipeWire with `pipewire-pulse` (for `pactl`) and `pw-loopback`.
+Needs Rust, GTK 4 and libadwaita, PipeWire with `pipewire-pulse` (for `pactl`),
+`pw-loopback`, and `notify-send` (libnotify) for notifications.
 
 ```bash
 ./dist/install.sh
@@ -27,9 +36,14 @@ Needs Rust, PipeWire with `pipewire-pulse` (for `pactl`) and `pw-loopback`.
 
 The script builds Sintonia, installs it in `~/.local/bin`, adds a udev rule
 (asks for sudo once) that gives the logged-in user access to the headset, and
-starts the `sintoniad` user service.
+starts the `sintoniad` user service. It also adds Sintonia to the app menu and
+starts the tray icon at login (delete `~/.config/autostart/sintonia-gui.desktop`
+if you don't want that).
 
 ## Use
+Open **Sintonia** from the app menu or click the tray icon. Closing the window
+keeps the tray icon; quit from its menu. The same controls are in the CLI:
+
 ```bash
 sintonia                      # status: battery, wheel, channels, streams
 sintonia sidetone medium

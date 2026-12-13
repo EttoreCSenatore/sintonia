@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Sintonia
+GenericName=Headset control
+Comment=Mixer, ChatMix and settings for SteelSeries Arctis Nova 7
+Comment[pt_BR]=Mixer, ChatMix e configurações do SteelSeries Arctis Nova 7
+Exec=sintonia-gui
+Icon=audio-headset
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=headset;steelseries;arctis;nova;chatmix;sonar;equalizer;
+StartupNotify=true

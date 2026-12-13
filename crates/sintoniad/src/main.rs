@@ -209,7 +209,8 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
                 }
                 was_connected = status.connected;
                 apply_wheel(&mut last_wheel, (status.chatmix_game, status.chatmix_chat));
-                shared.lock().unwrap().status = Some(status);
+                let previous = shared.lock().unwrap().status.replace(status);
+                notify_battery(previous, status);
             }
             DevMsg::Report(Report::ChatMix { game, chat }) => {
                 apply_wheel(&mut last_wheel, (game, chat));
@@ -220,6 +221,36 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
             }
             DevMsg::Report(Report::Other(_)) => {}
         }
+    }
+}
+
+/// Desktop notifications for low battery and a finished charge.
+fn notify_battery(previous: Option<Status>, now: Status) {
+    let Some(before) = previous else { return };
+    if !now.connected || !before.connected {
+        return;
+    }
+    let crossed = |limit: u8| before.battery > limit && now.battery <= limit;
+    let message = if !now.charging && (crossed(15) || crossed(5)) {
+        Some((format!("Headset battery at {}%", now.battery), "critical"))
+    } else if now.charging && now.battery == 100 && before.battery < 100 {
+        Some(("Headset fully charged".to_owned(), "normal"))
+    } else {
+        None
+    };
+    if let Some((text, urgency)) = message {
+        let _ = std::process::Command::new("notify-send")
+            .args([
+                "-a",
+                "Sintonia",
+                "-i",
+                "audio-headset",
+                "-u",
+                urgency,
+                "Sintonia",
+                &text,
+            ])
+            .spawn();
     }
 }
 
