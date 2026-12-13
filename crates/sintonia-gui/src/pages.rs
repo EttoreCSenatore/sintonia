@@ -151,6 +151,8 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     surround.set_title("Virtual 7.1 surround on Game");
     spatial_group.add(&surround);
     page.add(&spatial_group);
+    let (stream_group, stream_update) = crate::stream::group(ctx);
+    page.add(&stream_group);
     {
         let ctx = ctx.clone();
         surround.connect_active_notify(move |r| {
@@ -173,6 +175,7 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
     let ctx = ctx.clone();
     let update = move |st: &State| {
+        stream_update(st);
         surround.set_active(st.surround);
         surround.set_sensitive(st.surround_available || st.surround);
         surround.set_subtitle(if !st.surround_available {

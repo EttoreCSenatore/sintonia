@@ -24,6 +24,7 @@ struct Shared {
     status: Option<Status>,
     audio_error: Option<String>,
     mic_error: Option<String>,
+    stream_error: Option<String>,
 }
 
 type SharedRef = Arc<Mutex<Shared>>;
@@ -33,6 +34,8 @@ static MIXER: Mutex<Option<audio::Mixer>> = Mutex::new(None);
 /// "Sintonia Mic", when running. Lock order: never lock `Shared` first and
 /// then MIC; the other way round is fine.
 static MIC: Mutex<Option<audio::MicChain>> = Mutex::new(None);
+/// "Sintonia Stream", when streamer mode is on. Same lock order as MIC.
+static STREAM: Mutex<Option<audio::StreamMix>> = Mutex::new(None);
 /// Default input to restore when Sintonia Mic stops.
 static PREVIOUS_SOURCE: Mutex<Option<String>> = Mutex::new(None);
 
@@ -310,6 +313,7 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
         }
         drop(mixer);
         mic_tick(shared);
+        stream_tick(shared);
         for _ in 0..20 {
             if !running.load(Ordering::SeqCst) {
                 break;
@@ -322,6 +326,43 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
     if MIC.lock().unwrap().take().is_some() {
         restore_default_source();
     }
+    STREAM.lock().unwrap().take();
+}
+
+/// Start, check (and relink) or stop "Sintonia Stream" to match settings.
+/// It needs the channels: without them it waits.
+fn stream_tick(shared: &SharedRef) {
+    let settings = shared.lock().unwrap().config.stream;
+    let channels_up = MIXER.lock().unwrap().is_some();
+    let mut stream = STREAM.lock().unwrap();
+    if !settings.enabled || !channels_up {
+        if stream.take().is_some() {
+            log("Sintonia Stream stopped");
+        }
+        shared.lock().unwrap().stream_error = None;
+        return;
+    }
+    if let Some(s) = stream.as_mut()
+        && s.healthy()
+    {
+        return;
+    }
+    stream.take();
+    let error = match audio::StreamMix::start(&settings) {
+        Ok(s) => {
+            *stream = Some(s);
+            log("Sintonia Stream up");
+            None
+        }
+        Err(e) => Some(format!("{e:#}")),
+    };
+    let mut g = shared.lock().unwrap();
+    if let Some(msg) = &error
+        && g.stream_error.as_ref() != Some(msg)
+    {
+        log(msg);
+    }
+    g.stream_error = error;
 }
 
 /// Start, check or stop "Sintonia Mic" to match the settings.
@@ -615,6 +656,24 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             }
             Response::Ok
         }
+        Request::SetStream { stream } => {
+            {
+                let mut g = shared.lock().unwrap();
+                g.config.stream = stream;
+                g.config.save()?;
+            }
+            let running = match STREAM.lock().unwrap().as_mut() {
+                Some(s) if stream.enabled => {
+                    s.update(&stream)?;
+                    true
+                }
+                _ => false,
+            };
+            if !running {
+                stream_tick(shared); // start or stop it
+            }
+            Response::Ok
+        }
         Request::MoveStream { index, channel } => {
             audio::move_stream(index, channel)?;
             Response::Ok
@@ -666,6 +725,8 @@ fn state(shared: &SharedRef) -> State {
         mic_error: g.mic_error.clone(),
         surround: g.config.surround,
         surround_available: audio::sofa_file().is_some(),
+        stream: g.config.stream,
+        stream_error: g.stream_error.clone(),
         eq: Channel::ALL
             .iter()
             .map(|c| (*c, g.config.eq.get(c).cloned().unwrap_or_default()))
@@ -680,6 +741,7 @@ fn state(shared: &SharedRef) -> State {
     };
     drop(g);
     state.mic_running = MIC.lock().unwrap().is_some();
+    state.stream_running = STREAM.lock().unwrap().is_some();
     if state.audio_error.is_none() {
         for ch in Channel::ALL {
             if let Ok((volume, mute)) = audio::channel_volume(ch) {

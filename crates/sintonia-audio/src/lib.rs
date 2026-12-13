@@ -10,8 +10,10 @@
 //! playback is never interrupted.
 
 mod mic;
+mod stream;
 
 pub use mic::{MicChain, find_headset_source};
+pub use stream::StreamMix;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

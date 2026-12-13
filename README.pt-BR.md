@@ -6,7 +6,7 @@ App de controle para Linux do headset sem fio **SteelSeries Arctis Nova 7**,
 que não tem software oficial para Linux. O Sintonia quer fazer o que o
 SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGPL-3.0.
 
-## O que já funciona (v0.5)
+## O que já funciona (v0.6)
 - Nível de bateria, se está carregando, headset ligado/desligado
 - Configurações do headset: sidetone, volume do mic, LED do mic, limitador de
   volume, desligamento automático, opções de Bluetooth, EQ de 10 bandas no
@@ -31,6 +31,9 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
   com saída 7.1 são posicionados ao redor da sua cabeça com uma HRTF (MIT KEMAR,
   que vem com a libmysofa), então dá para distinguir frente e trás. O EQ do Game
   continua valendo.
+- **Modo streamer**, como no Sonar: um segundo mix, **Sintonia Stream**, para o
+  OBS, com volume e mudo próprios para cada canal e para o mic. Os seus volumes,
+  a roda, o EQ do seu fone e o surround não chegam à transmissão.
 
 | Mixer | Headset |
 |---|---|
@@ -41,7 +44,7 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
 | ![Roteamento](docs/screenshots/routing.png) | |
 
 Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos:
-modo streamer, perfis automáticos.
+perfis automáticos e mais.
 
 ## Instalação
 Precisa de Rust, GTK 4 e libadwaita, PipeWire com `pipewire-pulse` (para o `pactl`),
@@ -75,6 +78,7 @@ sintonia move 396 chat        # move um stream que está tocando agora
 sintonia mic                  # Sintonia Mic: mostra; também on/off, noise, keyboard, agc, high-pass, gain
 sintonia ceq mic preset "Voice clarity"      # o mic tem o seu próprio EQ
 sintonia surround on          # 7.1 virtual no Game
+sintonia stream on            # modo streamer; também: volume <canal|mic> <0-150>, mute …
 sintonia --help
 ```
 
@@ -98,6 +102,13 @@ spatializer SOFA do PipeWire no ângulo do seu alto-falante (frente ±30°, late
 cada ouvido. Ligar ou desligar recria só o canal Game (menos de um segundo),
 mantendo o volume e os apps dele. Custa cerca de 10 % de um núcleo da CPU
 enquanto o Game está tocando.
+
+O modo streamer é mais um filter-chain. O Sintonia liga o monitor do sink de
+cada canal a ele; os monitores levam o áudio dos apps antes do volume do canal,
+da roda, do EQ e do surround, e é isso que torna o mix da transmissão
+independente. O Game em 7.1 é reduzido a estéreo (laterais e traseiras para o
+seu lado, centro para os dois). Cada entrada tem um ganho ao vivo, e o resultado
+é a fonte "Sintonia Stream".
 
 O Sintonia Mic são dois processos do PipeWire. O primeiro roda a redução de
 ruído do WebRTC no mic do headset (o módulo echo-cancel, sem usar o caminho de

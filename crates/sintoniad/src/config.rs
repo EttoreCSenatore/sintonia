@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use sintonia_ipc::{Channel, ChannelEq, MicSettings, Setting};
+use sintonia_ipc::{Channel, ChannelEq, MicSettings, Setting, StreamSettings};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -26,6 +26,8 @@ pub struct Config {
     pub mic_eq: ChannelEq,
     /// Virtual 7.1 surround on the Game channel.
     pub surround: bool,
+    /// Streamer mode ("Sintonia Stream").
+    pub stream: StreamSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,6 +57,7 @@ impl Default for Config {
             mic: MicSettings::default(),
             mic_eq: ChannelEq::default(),
             surround: false,
+            stream: StreamSettings::default(),
             routes: vec![
                 route("discord", Channel::Chat),
                 route("vesktop", Channel::Chat),

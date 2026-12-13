@@ -7,6 +7,7 @@ mod channel_eq;
 mod ctx;
 mod mic;
 mod pages;
+mod stream;
 mod tray;
 
 use std::cell::{Cell, RefCell};

@@ -3,6 +3,7 @@
 
 pub mod eq;
 pub mod mic;
+pub mod stream;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -12,6 +13,7 @@ pub use eq::{Band, ChannelEq, FilterKind};
 pub use mic::MicSettings;
 use serde::{Deserialize, Serialize};
 pub use sintonia_device::{CallAction, Setting, Status};
+pub use stream::{StreamLevel, StreamSettings};
 
 /// Virtual output channels, like Sonar's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
@@ -106,6 +108,10 @@ pub enum Request {
     SetSurround {
         on: bool,
     },
+    /// Streamer mode: the "Sintonia Stream" mix for OBS.
+    SetStream {
+        stream: StreamSettings,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -147,6 +153,10 @@ pub struct State {
     pub surround: bool,
     /// HRTF data is installed, so surround can be turned on.
     pub surround_available: bool,
+    pub stream: StreamSettings,
+    /// True while the "Sintonia Stream" source exists.
+    pub stream_running: bool,
+    pub stream_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

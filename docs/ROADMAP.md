@@ -47,10 +47,10 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 - 📋 Compressor; stronger AI noise removal (RNNoise / DeepFilterNet) when installed
 - 📋 Mic test (record + playback); noise reduction on incoming Chat audio (Sonar)
 
-## S5 — Spatial and streaming ⏳
+## S5 — Spatial and streaming ✅
 - ✅ Virtual 7.1 surround on Game (SOFA spatializer, MIT KEMAR HRTF from libmysofa) ≈ Sonar Spatial Audio (v0.5)
 - 📋 Choose another HRTF (SOFA file) and speaker angles; surround on other channels
-- Streamer mode: separate Monitor and Stream mixes with their own volumes (for OBS)
+- ✅ Streamer mode: a separate "Sintonia Stream" mix for OBS, own volume and mute per channel and for the mic (v0.6)
 
 ## S6 — Beyond Sonar 📋
 - Profiles that switch automatically by running game/app (G Hub, Synapse)

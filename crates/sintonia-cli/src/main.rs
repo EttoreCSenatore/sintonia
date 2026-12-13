@@ -62,6 +62,11 @@ enum Cmd {
     },
     /// Virtual 7.1 surround on the Game channel: on/off.
     Surround { state: OnOff },
+    /// Streamer mode: the "Sintonia Stream" mix for OBS.
+    Stream {
+        #[command(subcommand)]
+        action: Option<StreamAction>,
+    },
     /// Microphone processing ("Sintonia Mic"): show, or change a setting.
     Mic {
         #[command(subcommand)]
@@ -88,6 +93,25 @@ enum MicAction {
     /// Output gain in dB (-12..24).
     #[command(allow_negative_numbers = true)]
     Gain { db: f32 },
+}
+
+#[derive(Subcommand)]
+enum StreamAction {
+    /// Show the stream mix (default).
+    Show,
+    /// Provide the "Sintonia Stream" source.
+    On,
+    Off,
+    /// Stream volume of a channel or the mic, 0-150.
+    Volume {
+        source: EqTarget,
+        percent: u8,
+    },
+    /// Mute a channel or the mic in the stream only.
+    Mute {
+        source: EqTarget,
+        state: OnOff,
+    },
 }
 
 /// A channel, or the mic.
@@ -269,6 +293,7 @@ fn run() -> Result<()> {
         }
         Cmd::Mic { action } => return mic(action.unwrap_or(MicAction::Show)),
         Cmd::Surround { state } => Request::SetSurround { on: on(state) },
+        Cmd::Stream { action } => return stream(action.unwrap_or(StreamAction::Show)),
     };
     match call(&request)? {
         Response::Ok => Ok(()),
@@ -377,6 +402,7 @@ fn print_state(st: &State) {
         }
     );
     print_mic(st);
+    print_stream(st);
     if !st.settings.is_empty() {
         println!("\nSaved headset settings");
         for s in &st.settings {
@@ -490,6 +516,60 @@ fn mic(action: MicAction) -> Result<()> {
         MicAction::Gain { db } => m.gain_db = db,
     }
     send(Request::SetMic { mic: m })
+}
+
+fn stream(action: StreamAction) -> Result<()> {
+    let state = get_state()?;
+    let mut s = state.stream;
+    match action {
+        StreamAction::Show => {
+            print_stream(&state);
+            return Ok(());
+        }
+        StreamAction::On => s.enabled = true,
+        StreamAction::Off => s.enabled = false,
+        StreamAction::Volume { source, percent } => {
+            stream_level(&mut s, source).volume = percent.min(150)
+        }
+        StreamAction::Mute { source, state } => stream_level(&mut s, source).mute = on(state),
+    }
+    send(Request::SetStream { stream: s })
+}
+
+fn stream_level(
+    s: &mut sintonia_ipc::StreamSettings,
+    t: EqTarget,
+) -> &mut sintonia_ipc::StreamLevel {
+    match t.channel() {
+        Some(ch) => s.level_mut(ch),
+        None => &mut s.mic,
+    }
+}
+
+fn print_stream(st: &State) {
+    let s = &st.stream;
+    let running = match (s.enabled, st.stream_running, &st.stream_error) {
+        (false, _, _) => "off".to_owned(),
+        (true, true, _) => "on: record \"Sintonia Stream\" in OBS".to_owned(),
+        (true, false, Some(e)) => format!("not running: {e}"),
+        (true, false, None) => "starting".to_owned(),
+    };
+    println!("Stream:   {running}");
+    let lv = |l: sintonia_ipc::StreamLevel| {
+        if l.mute {
+            "muted".to_owned()
+        } else {
+            format!("{}%", l.volume)
+        }
+    };
+    println!(
+        "  game {}, chat {}, media {}, aux {}, mic {}",
+        lv(s.game),
+        lv(s.chat),
+        lv(s.media),
+        lv(s.aux),
+        lv(s.mic)
+    );
 }
 
 fn print_mic(st: &State) {
