@@ -56,6 +56,7 @@ fn clean_conf(source: &str, s: &MicSettings) -> String {
         application.name = Sintonia
         target.object = {source}
         node.passive = true
+        node.latency = 1024/48000
         node.dont-reconnect = true
         node.dont-fallback = true
       }}
@@ -74,6 +75,7 @@ fn clean_conf(source: &str, s: &MicSettings) -> String {
         node.name = {out}
         media.class = "Stream/Output/Audio"
         node.autoconnect = false
+        node.latency = 1024/48000
       }}
     }}
   }}
@@ -104,6 +106,10 @@ fn chain_conf(s: &MicSettings, eq: &ChannelEq) -> String {
         node.name = {input}
         node.description = "Sintonia Mic processing"
         node.autoconnect = false
+        # Passive: the chain (and the headset mic behind it) only runs while
+        # an app records "Sintonia Mic".
+        node.passive = true
+        node.latency = 1024/48000
       }}
       playback.props = {{
         node.name = {source}
@@ -127,19 +133,23 @@ pub struct MicChain {
     /// The headset mic it reads.
     pub source: String,
     webrtc: [bool; 4],
+    /// Something records "Sintonia Mic": only then is stage 1 linked to
+    /// stage 2. Unlinked, the headset mic and WebRTC stay idle (no CPU).
+    wanted: bool,
 }
 
 impl MicChain {
     pub fn start(source: &str, s: &MicSettings, eq: &ChannelEq) -> Result<Self> {
         let chain = super::spawn_pipewire("mic.conf", &chain_conf(s, eq))?;
         let clean = super::spawn_pipewire("mic-clean.conf", &clean_conf(source, s))?;
-        let mut me = Self {
+        let me = Self {
             clean,
             chain,
             source: source.to_owned(),
             webrtc: s.webrtc(),
+            wanted: false,
         };
-        me.link()?;
+        me.wait_ports()?;
         Ok(me)
     }
 
@@ -150,16 +160,56 @@ impl MicChain {
             let _ = self.clean.wait();
             self.clean = super::spawn_pipewire("mic-clean.conf", &clean_conf(&self.source, s))?;
             self.webrtc = s.webrtc();
-            self.link()?;
+            self.wait_ports()?;
+            if self.wanted {
+                self.link()?;
+            }
         }
         let params = eq_params(eq, s.gain_db, "");
         set_props(&params, || super::node_id("source-outputs", CHAIN_IN))
     }
 
-    /// Both stages alive and linked (relinks if the link went away).
+    /// Both stages alive, and linked if wanted (relinks if the link went away).
     pub fn healthy(&mut self) -> bool {
         let alive = |c: &mut Child| matches!(c.try_wait(), Ok(None));
-        alive(&mut self.clean) && alive(&mut self.chain) && (linked() || self.link().is_ok())
+        alive(&mut self.clean)
+            && alive(&mut self.chain)
+            && (!self.wanted || linked() || self.link().is_ok())
+    }
+
+    /// Run the processing only while something records "Sintonia Mic".
+    pub fn demand(&mut self, wanted: bool) -> Result<()> {
+        self.wanted = wanted;
+        match (wanted, linked()) {
+            (true, false) => self.link(),
+            (false, true) => {
+                let out = format!("{CLEAN_OUT}:output_MONO");
+                let inp = format!("{CHAIN_IN}:input_MONO");
+                Command::new("pw-link")
+                    .args(["-d", &out, &inp])
+                    .output()
+                    .context("running pw-link")?;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Wait until both stages' ports exist.
+    fn wait_ports(&self) -> Result<()> {
+        let (out, inp) = (
+            format!("{CLEAN_OUT}:output_MONO"),
+            format!("{CHAIN_IN}:input_MONO"),
+        );
+        for _ in 0..50 {
+            if pw_link(&["-o"])?.lines().any(|l| l == out)
+                && pw_link(&["-i"])?.lines().any(|l| l == inp)
+            {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(100));
+        }
+        bail!("Sintonia Mic: the processing stages did not appear in PipeWire")
     }
 
     /// Wait for both stages' ports, then connect stage 1 to stage 2.

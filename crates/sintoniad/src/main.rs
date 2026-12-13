@@ -282,6 +282,7 @@ fn apply_wheel(last: &mut Option<(u8, u8)>, wheel: (u8, u8)) {
 fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
     let mut previous_default: Option<String> = None;
     let mut watching = false;
+    let links_changed = watch_links();
 
     while running.load(Ordering::SeqCst) {
         let headset_sink = audio::find_headset_sink().ok().flatten();
@@ -315,11 +316,19 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
         drop(mixer);
         mic_tick(shared);
         stream_tick(shared);
-        for _ in 0..20 {
-            if !running.load(Ordering::SeqCst) {
-                break;
+        demand_tick(shared);
+        // Wait ~2 s, but react at once when an app starts or stops
+        // recording Sintonia Mic or Sintonia Stream.
+        let until = Instant::now() + Duration::from_secs(2);
+        while running.load(Ordering::SeqCst) && Instant::now() < until {
+            if links_changed
+                .recv_timeout(Duration::from_millis(100))
+                .is_ok()
+            {
+                thread::sleep(Duration::from_millis(30));
+                while links_changed.try_recv().is_ok() {}
+                demand_tick(shared);
             }
-            thread::sleep(Duration::from_millis(100));
         }
     }
     MIXER.lock().unwrap().take();
@@ -367,6 +376,60 @@ fn stream_tick(shared: &SharedRef) {
 }
 
 /// Start, check or stop "Sintonia Mic" to match the settings.
+/// Link the mic processing and the stream mix only while something records
+/// them. Unlinked they stay idle, and so do the headset mic and idle
+/// channels: no CPU spent on audio nobody hears.
+fn demand_tick(shared: &SharedRef) {
+    let Ok(rec) = audio::recorded() else { return };
+    let mic_in_stream = {
+        let g = shared.lock().unwrap();
+        g.config.stream.enabled && !g.config.stream.mic.mute
+    };
+    if let Some(m) = STREAM.lock().unwrap().as_mut()
+        && let Err(e) = m.demand(rec.stream)
+    {
+        log(format!("Sintonia Stream: {e:#}"));
+    }
+    if let Some(m) = MIC.lock().unwrap().as_mut()
+        && let Err(e) = m.demand(rec.mic || (rec.stream && mic_in_stream))
+    {
+        log(format!("Sintonia Mic: {e:#}"));
+    }
+}
+
+/// `pw-link -m` prints a line whenever a link appears or goes away; each
+/// one is a nudge to re-check what is being recorded.
+fn watch_links() -> Receiver<()> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        loop {
+            let child = std::process::Command::new("pw-link")
+                .args(["-m", "-l", "-o"])
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            if let Ok(mut child) = child {
+                if let Some(out) = child.stdout.take() {
+                    for line in BufReader::new(out).lines() {
+                        let Ok(line) = line else { break };
+                        if line.contains("|->")
+                            && (line.starts_with('+') || line.starts_with('-'))
+                            && tx.send(()).is_err()
+                        {
+                            return;
+                        }
+                    }
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            // PipeWire restarted or pw-link is missing: try again later.
+            thread::sleep(Duration::from_secs(2));
+        }
+    });
+    rx
+}
+
 fn mic_tick(shared: &SharedRef) {
     let (settings, eq, make_default) = {
         let g = shared.lock().unwrap();

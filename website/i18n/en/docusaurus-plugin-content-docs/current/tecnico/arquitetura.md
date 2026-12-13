@@ -45,6 +45,17 @@ One more filter-chain, with 9 inputs that are not auto-connected. Sintonia links
 
 Sintonia Mic is two PipeWire processes. The first runs WebRTC noise reduction on the headset mic (the echo-cancel module, with its echo path unused). The second applies gain and the EQ and provides the "Sintonia Mic" source. Changing a WebRTC option restarts only the first, so apps keep their mic.
 
+## CPU only when someone listens
+
+PipeWire processes, every cycle, each node linked to something that is playing or recording. So Sintonia connects the processed mic and the stream mix only while they are used:
+
+- the link between the two **Sintonia Mic** stages exists only while some app records "Sintonia Mic" (or OBS records the stream with the mic in it); without it, the headset mic and WebRTC stay idle;
+- the channel monitors are linked into the **stream mix** only while something records "Sintonia Stream";
+- the service follows links live with `pw-link -m`, so the mic starts within about 0.1 s when an app begins recording;
+- channel outputs are passive (a channel with no app playing doesn't run), and the mic asks for a 1024-sample quantum instead of WebRTC's 480, which pulled the whole graph down to 256.
+
+With music playing and nothing recording, all PipeWire processes together use about 4 % of one core.
+
 ## Recovery
 
 Every ~2 s the service checks that the channels, the mic and the stream mix are up, and rebuilds them when PipeWire or the dongle comes back.
