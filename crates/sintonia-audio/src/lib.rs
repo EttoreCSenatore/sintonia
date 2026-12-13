@@ -19,6 +19,7 @@ use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
+use sintonia_ipc::eq::BAND_COUNT;
 use sintonia_ipc::{Band, Channel, ChannelEq, FilterKind, Stream};
 
 /// Substring of the ALSA sink name of supported headsets.
@@ -84,6 +85,8 @@ struct Chain {
 /// Running virtual channels. Dropping it removes them.
 pub struct Mixer {
     chains: HashMap<Channel, Chain>,
+    /// Game is in virtual surround (7.1 sink, HRTF to stereo).
+    surround: bool,
     pub headset_sink: String,
 }
 
@@ -128,9 +131,88 @@ fn spawn_pipewire(file: &str, conf: &str) -> Result<Child> {
         .context("starting a PipeWire filter process (is pipewire installed?)")
 }
 
-/// filter-chain config for one channel.
-fn chain_conf(ch: Channel, headset_sink: &str, eq: &ChannelEq) -> String {
-    let (nodes, links) = eq_graph(eq, 0.0, "", "pre");
+/// HRTF data for virtual surround (shipped with libmysofa).
+const SOFA_FILES: &[&str] = &[
+    "/usr/share/libmysofa/MIT_KEMAR_normal_pinna.sofa",
+    "/usr/share/libmysofa/default.sofa",
+];
+
+pub fn sofa_file() -> Option<&'static str> {
+    SOFA_FILES
+        .iter()
+        .copied()
+        .find(|p| std::path::Path::new(p).exists())
+}
+
+/// 7.1 speakers and where they sit, in degrees counter-clockwise from the
+/// front (SOFA convention). None: LFE, sent to both ears as is.
+const SPEAKERS: [(&str, Option<f32>); 8] = [
+    ("FL", Some(30.0)),
+    ("FR", Some(330.0)),
+    ("FC", Some(0.0)),
+    ("LFE", None),
+    ("RL", Some(150.0)),
+    ("RR", Some(210.0)),
+    ("SL", Some(90.0)),
+    ("SR", Some(270.0)),
+];
+
+/// Virtual surround: each 7.1 input is placed around the head with the HRTF
+/// (`sofa` spatializer), mixed down per ear, then the EQ runs per ear.
+/// Returns (nodes, links, inputs, outputs, position) for the graph.
+fn surround_graph(eq: &ChannelEq, sofa: &str) -> (String, String, String, String, String) {
+    let (mut nodes, mut links, mut inputs) = (String::new(), String::new(), Vec::new());
+    for (i, (ch, az)) in SPEAKERS.iter().enumerate() {
+        let n = i + 1;
+        let name = format!("sp_{ch}");
+        inputs.push(format!("\"{name}:In\""));
+        match az {
+            Some(az) => {
+                nodes += &format!(
+                    "          {{ type = sofa name = {name} label = spatializer config = {{ filename = {} }} control = {{ \"Azimuth\" = {az:.1} \"Elevation\" = 0.0 \"Radius\" = 1.0 }} }}\n",
+                    q(sofa)
+                );
+                links += &format!(
+                    "          {{ output = \"{name}:Out L\" input = \"mixL:In {n}\" }}\n          {{ output = \"{name}:Out R\" input = \"mixR:In {n}\" }}\n"
+                );
+            }
+            None => {
+                nodes += &format!("          {{ type = builtin name = {name} label = copy }}\n");
+                links += &format!(
+                    "          {{ output = \"{name}:Out\" input = \"mixL:In {n}\" }}\n          {{ output = \"{name}:Out\" input = \"mixR:In {n}\" }}\n"
+                );
+            }
+        }
+    }
+    nodes += "          { type = builtin name = mixL label = mixer }\n";
+    nodes += "          { type = builtin name = mixR label = mixer }\n";
+    for (prefix, mix) in [("l_", "mixL"), ("r_", "mixR")] {
+        let (n, l) = eq_graph(eq, 0.0, prefix, Some(mix));
+        nodes += &n;
+        links += &l;
+    }
+    let outputs = format!("\"{}:Out\" \"{}:Out\"", eq_last("l_"), eq_last("r_"));
+    let position = SPEAKERS.map(|(c, _)| c).join(" ");
+    (nodes, links, inputs.join(" "), outputs, position)
+}
+
+/// filter-chain config for one channel (`surround`: Game only).
+fn chain_conf(ch: Channel, headset_sink: &str, eq: &ChannelEq, surround: Option<&str>) -> String {
+    let (nodes, links, ports, capture_format) = match surround {
+        Some(sofa) if ch == Channel::Game => {
+            let (nodes, links, inputs, outputs, position) = surround_graph(eq, sofa);
+            (
+                nodes,
+                links,
+                format!("        inputs = [ {inputs} ]\n        outputs = [ {outputs} ]\n"),
+                format!("        audio.channels = 8\n        audio.position = [ {position} ]\n"),
+            )
+        }
+        _ => {
+            let (nodes, links) = eq_graph(eq, 0.0, "", None);
+            (nodes, links, String::new(), String::new())
+        }
+    };
     format!(
         r#"{CONF_HEADER}
   {{ name = libpipewire-module-filter-chain
@@ -142,14 +224,14 @@ fn chain_conf(ch: Channel, headset_sink: &str, eq: &ChannelEq) -> String {
 {nodes}        ]
         links = [
 {links}        ]
-      }}
+{ports}      }}
       audio.channels = 2
       audio.position = [ FL FR ]
       capture.props = {{
         node.name = {sink}
         media.class = Audio/Sink
         device.icon-name = audio-headset
-      }}
+{capture_format}      }}
       # dont-fallback: if the headset disappears, never fall back to the
       # default sink (which may be one of our own sinks: a feedback loop).
       playback.props = {{
@@ -174,22 +256,21 @@ fn chain_conf(ch: Channel, headset_sink: &str, eq: &ChannelEq) -> String {
 }
 
 /// Filter-graph nodes and links for a preamp ("pre", `extra_db` added) plus
-/// the 10 bands, appended after `before` (nodes text, may be empty) whose
-/// last node is `prev`.
-fn eq_graph(eq: &ChannelEq, extra_db: f32, before: &str, prev: &str) -> (String, String) {
-    let mut nodes = before.to_owned();
-    nodes += &format!(
-        "          {{ type = builtin name = pre label = linear control = {{ \"Mult\" = {:.6} \"Add\" = 0.0 }} }}\n",
+/// the 10 bands, all named with `prefix`, after the node `prev` (None: the
+/// EQ is the start of the graph).
+fn eq_graph(eq: &ChannelEq, extra_db: f32, prefix: &str, prev: Option<&str>) -> (String, String) {
+    let mut nodes = format!(
+        "          {{ type = builtin name = {prefix}pre label = linear control = {{ \"Mult\" = {:.6} \"Add\" = 0.0 }} }}\n",
         db_to_mult(eq.effective_preamp() + extra_db)
     );
     let mut links = String::new();
-    if prev != "pre" {
-        links += &format!("          {{ output = \"{prev}:Out\" input = \"pre:In\" }}\n");
+    if let Some(prev) = prev {
+        links += &format!("          {{ output = \"{prev}:Out\" input = \"{prefix}pre:In\" }}\n");
     }
-    let mut prev = "pre".to_string();
+    let mut prev = format!("{prefix}pre");
     for (i, band) in eq.effective_bands().iter().enumerate() {
         for kind in FilterKind::ALL {
-            let name = node_name(i, kind);
+            let name = format!("{prefix}{}", node_name(i, kind));
             let (freq, q, gain) = node_values(band, kind);
             nodes += &format!(
                 "          {{ type = builtin name = {name} label = {} control = {{ \"Freq\" = {freq:.2} \"Q\" = {q:.4} \"Gain\" = {gain:.3} }} }}\n",
@@ -202,15 +283,22 @@ fn eq_graph(eq: &ChannelEq, extra_db: f32, before: &str, prev: &str) -> (String,
     (nodes, links)
 }
 
+/// Name of the last node of an EQ built by `eq_graph`.
+fn eq_last(prefix: &str) -> String {
+    let last = *FilterKind::ALL.last().expect("filter kinds");
+    format!("{prefix}{}", node_name(BAND_COUNT - 1, last))
+}
+
 /// pw-cli params for the preamp and bands of `eq` (see `eq_graph`).
-fn eq_params(eq: &ChannelEq, extra_db: f32) -> String {
+fn eq_params(eq: &ChannelEq, extra_db: f32, prefix: &str) -> String {
     let mut params = format!(
-        "\"pre:Mult\" {:.6}",
+        "\"{prefix}pre:Mult\" {:.6}",
         db_to_mult(eq.effective_preamp() + extra_db)
     );
     for (i, band) in eq.effective_bands().iter().enumerate() {
         for kind in FilterKind::ALL {
-            let (n, (freq, q, gain)) = (node_name(i, kind), node_values(band, kind));
+            let n = format!("{prefix}{}", node_name(i, kind));
+            let (freq, q, gain) = node_values(band, kind);
             params += &format!(" \"{n}:Freq\" {freq:.2} \"{n}:Q\" {q:.4} \"{n}:Gain\" {gain:.3}");
         }
     }
@@ -247,9 +335,14 @@ fn sink_present(ch: Channel) -> Result<bool> {
 }
 
 impl Mixer {
-    pub fn start(headset_sink: &str, eqs: &HashMap<Channel, ChannelEq>) -> Result<Self> {
+    pub fn start(
+        headset_sink: &str,
+        eqs: &HashMap<Channel, ChannelEq>,
+        surround: bool,
+    ) -> Result<Self> {
         let mut mixer = Self {
             chains: HashMap::new(),
+            surround: surround && sofa_file().is_some(),
             headset_sink: headset_sink.to_owned(),
         };
         for ch in Channel::ALL {
@@ -264,14 +357,59 @@ impl Mixer {
     }
 
     fn spawn_chain(&self, ch: Channel, eq: &ChannelEq) -> Result<Chain> {
-        let conf = chain_conf(ch, &self.headset_sink, eq);
+        let sofa = if self.surround { sofa_file() } else { None };
+        let conf = chain_conf(ch, &self.headset_sink, eq, sofa);
         let child = spawn_pipewire(&format!("{}.conf", ch.as_str()), &conf)?;
         Ok(Chain { child })
     }
 
     /// Apply a channel EQ live (never interrupts playback).
     pub fn set_eq(&mut self, ch: Channel, eq: &ChannelEq) -> Result<()> {
-        set_params(ch, eq)
+        let prefixes: &[&str] = if self.surround && ch == Channel::Game {
+            &["l_", "r_"]
+        } else {
+            &[""]
+        };
+        let params: Vec<String> = prefixes.iter().map(|p| eq_params(eq, 0.0, p)).collect();
+        let name = sink_name(ch);
+        set_props(&params.join(" "), || node_id("sinks", &name))
+    }
+
+    pub fn surround(&self) -> bool {
+        self.surround
+    }
+
+    /// Turn Game's virtual surround on or off. The sink's channel count
+    /// changes, so Game is rebuilt (a short gap on Game only); its volume,
+    /// mute and apps are kept. Returns true if it was rebuilt.
+    pub fn set_surround(&mut self, on: bool, game_eq: &ChannelEq) -> Result<bool> {
+        if on && sofa_file().is_none() {
+            bail!("virtual surround needs HRTF data: install libmysofa");
+        }
+        if on == self.surround {
+            return Ok(false);
+        }
+        let ch = Channel::Game;
+        let (volume, mute) = channel_volume(ch).unwrap_or((100, false));
+        let moved: Vec<u32> = streams()?
+            .into_iter()
+            .filter(|s| s.channel == Some(ch))
+            .map(|s| s.index)
+            .collect();
+        if let Some(mut old) = self.chains.remove(&ch) {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+        self.surround = on;
+        let chain = self.spawn_chain(ch, game_eq)?;
+        self.chains.insert(ch, chain);
+        wait_for_sink(ch)?;
+        set_channel_volume(ch, volume)?;
+        set_channel_mute(ch, mute)?;
+        for index in moved {
+            let _ = move_stream(index, ch); // the app may have stopped meanwhile
+        }
+        Ok(true)
     }
 
     /// True while every filter-chain child is alive.
@@ -290,12 +428,6 @@ fn wait_for_sink(ch: Channel) -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     bail!("virtual sink {} did not appear in PipeWire", sink_name(ch))
-}
-
-/// Live update of a channel's preamp and bands.
-fn set_params(ch: Channel, eq: &ChannelEq) -> Result<()> {
-    let name = sink_name(ch);
-    set_props(&eq_params(eq, 0.0), || node_id("sinks", &name))
 }
 
 /// Set filter-graph params on a node, found by `id` (looked up each try).
@@ -510,7 +642,7 @@ mod tests {
     #[test]
     fn conf_has_all_bands_and_quotes_names() {
         let eq = ChannelEq::from_autoeq(sintonia_ipc::eq::NOVA7_AUTOEQ).unwrap();
-        let conf = chain_conf(Channel::Chat, "alsa_output.x\"y", &eq);
+        let conf = chain_conf(Channel::Chat, "alsa_output.x\"y", &eq, None);
         assert!(conf.contains("node.name = \"sintonia_chat\""));
         // Every band holds all six types; band 1 is a 105 Hz low shelf.
         assert_eq!(conf.matches("label = bq_").count(), 60);
@@ -524,5 +656,24 @@ mod tests {
         assert!(conf.contains("target.object = \"alsa_output.x\\\"y\""));
         // preamp -4.9 dB
         assert!(conf.contains("\"Mult\" = 0.568853"));
+        assert!(!conf.contains("inputs = ["));
+    }
+
+    #[test]
+    fn surround_graph_is_game_only() {
+        let eq = ChannelEq::default();
+        let sofa = Some("/x.sofa");
+        let chat = chain_conf(Channel::Chat, "hs", &eq, sofa);
+        assert!(!chat.contains("spatializer"));
+        let game = chain_conf(Channel::Game, "hs", &eq, sofa);
+        assert_eq!(game.matches("label = spatializer").count(), 7);
+        assert!(game.contains("audio.channels = 8"));
+        assert!(game.contains("audio.position = [ FL FR FC LFE RL RR SL SR ]"));
+        assert!(game.contains("\"Azimuth\" = 150.0"));
+        // one EQ per ear after the mixers
+        assert_eq!(game.matches("label = bq_").count(), 120);
+        assert!(game.contains("{ output = \"mixL:Out\" input = \"l_pre:In\" }"));
+        assert!(game.contains("outputs = [ \"l_b10_notch:Out\" \"r_b10_notch:Out\" ]"));
+        assert!(game.contains("{ output = \"sp_LFE:Out\" input = \"mixR:In 4\" }"));
     }
 }

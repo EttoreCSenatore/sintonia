@@ -47,8 +47,9 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 - 📋 Compressor; stronger AI noise removal (RNNoise / DeepFilterNet) when installed
 - 📋 Mic test (record + playback); noise reduction on incoming Chat audio (Sonar)
 
-## S5 — Spatial and streaming 📋
-- Virtual 7.1 surround on Game (HRTF convolver, SOFA files) ≈ Sonar Spatial Audio
+## S5 — Spatial and streaming ⏳
+- ✅ Virtual 7.1 surround on Game (SOFA spatializer, MIT KEMAR HRTF from libmysofa) ≈ Sonar Spatial Audio (v0.5)
+- 📋 Choose another HRTF (SOFA file) and speaker angles; surround on other channels
 - Streamer mode: separate Monitor and Stream mixes with their own volumes (for OBS)
 
 ## S6 — Beyond Sonar 📋

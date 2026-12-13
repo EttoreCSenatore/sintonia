@@ -6,7 +6,7 @@ Linux control app for the **SteelSeries Arctis Nova 7** wireless headset, which
 has no official Linux software. Sintonia aims to do what SteelSeries GG and
 Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 
-## What works today (v0.4)
+## What works today (v0.5)
 - Battery level, charging state, headset on/off
 - Headset settings: sidetone, mic volume, mic LED, volume limiter, auto-off,
   Bluetooth options, on-device 10-band EQ with presets. They are saved and
@@ -26,6 +26,9 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
   reduction, keyboard-click suppression, rumble filter, optional auto gain, output
   gain and its own parametric EQ. It becomes the default input; live level meters
   show the raw mic next to what others hear.
+- **Virtual 7.1 surround** on the Game channel, like Sonar's Spatial Audio: games
+  that output 7.1 are placed around your head with an HRTF (MIT KEMAR, shipped
+  with libmysofa), so you can tell front from back. Your Game EQ still applies.
 
 | Mixer | Headset |
 |---|---|
@@ -35,7 +38,7 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 | **Routing** | |
 | ![Routing](docs/screenshots/routing.png) | |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: virtual surround, streamer mode, auto profiles.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: streamer mode, auto profiles.
 
 ## Install
 Needs Rust, GTK 4 and libadwaita, PipeWire with `pipewire-pulse` (for `pactl`),
@@ -67,6 +70,7 @@ sintonia ceq game preset "Footsteps (FPS)"   # channel EQ; also: show, presets, 
 sintonia move 396 chat        # move one playing stream now
 sintonia mic                  # Sintonia Mic: show; also on/off, noise, keyboard, agc, high-pass, gain
 sintonia ceq mic preset "Voice clarity"      # the mic has its own EQ
+sintonia surround on          # virtual 7.1 on Game
 sintonia --help
 ```
 
@@ -82,6 +86,12 @@ all six filter types, with the unused ones set to pass audio through unchanged, 
 every EQ change (presets included) applies live, without interrupting playback. The wheel sets the volume of each chain's output, so the channel volumes you set in your desktop mixer are left alone.
 When the daemon stops, the channels disappear and your previous default output
 comes back.
+
+With surround on, the Game sink has 8 channels (7.1). Each one goes through
+PipeWire's SOFA spatializer at its speaker angle (front ±30°, sides ±90°, rear
+±150°), the results are mixed per ear, and the Game EQ runs on each ear. Turning
+it on or off rebuilds only the Game channel (under a second), keeping its volume
+and apps. It costs about 10 % of one CPU core while Game is playing.
 
 Sintonia Mic is two PipeWire processes. The first runs WebRTC noise reduction on
 the headset mic (the echo-cancel module, with its speaker-echo path unused); the

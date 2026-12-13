@@ -85,7 +85,7 @@ fn clean_conf(source: &str, s: &MicSettings) -> String {
 }
 
 fn chain_conf(s: &MicSettings, eq: &ChannelEq) -> String {
-    let (nodes, links) = eq_graph(eq, s.gain_db, "", "pre");
+    let (nodes, links) = eq_graph(eq, s.gain_db, "", None);
     format!(
         r#"{CONF_HEADER}
   {{ name = libpipewire-module-filter-chain
@@ -152,7 +152,7 @@ impl MicChain {
             self.webrtc = s.webrtc();
             self.link()?;
         }
-        let params = eq_params(eq, s.gain_db);
+        let params = eq_params(eq, s.gain_db, "");
         set_props(&params, || super::node_id("source-outputs", CHAIN_IN))
     }
 

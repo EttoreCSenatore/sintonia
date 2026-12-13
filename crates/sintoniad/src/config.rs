@@ -24,6 +24,8 @@ pub struct Config {
     /// Microphone processing ("Sintonia Mic").
     pub mic: MicSettings,
     pub mic_eq: ChannelEq,
+    /// Virtual 7.1 surround on the Game channel.
+    pub surround: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -52,6 +54,7 @@ impl Default for Config {
             eq_presets: Vec::new(),
             mic: MicSettings::default(),
             mic_eq: ChannelEq::default(),
+            surround: false,
             routes: vec![
                 route("discord", Channel::Chat),
                 route("vesktop", Channel::Chat),

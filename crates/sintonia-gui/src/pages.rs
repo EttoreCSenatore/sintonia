@@ -140,6 +140,24 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     }
     page.add(&channels_group);
 
+    // Spatial audio (Sonar's "Spatial Audio" on the Game channel).
+    let spatial_group = group(
+        "Spatial audio",
+        Some(
+            "Games that output 7.1 are placed around your head with an HRTF (MIT KEMAR), so you can tell front from back; stereo games are widened. Turning it on or off restarts the Game channel for a moment.",
+        ),
+    );
+    let surround = adw::SwitchRow::new();
+    surround.set_title("Virtual 7.1 surround on Game");
+    spatial_group.add(&surround);
+    page.add(&spatial_group);
+    {
+        let ctx = ctx.clone();
+        surround.connect_active_notify(move |r| {
+            ctx.send(Request::SetSurround { on: r.is_active() });
+        });
+    }
+
     // Streams currently playing.
     let streams_group = group(
         "Playing now",
@@ -155,6 +173,15 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
     let ctx = ctx.clone();
     let update = move |st: &State| {
+        surround.set_active(st.surround);
+        surround.set_sensitive(st.surround_available || st.surround);
+        surround.set_subtitle(if !st.surround_available {
+            "Needs HRTF data: install libmysofa"
+        } else if st.surround {
+            "On: Game is a 7.1 output"
+        } else {
+            "Off"
+        });
         let (game, chat) = st
             .status
             .map(|s| (s.chatmix_game, s.chatmix_chat))

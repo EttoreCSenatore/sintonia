@@ -60,6 +60,8 @@ enum Cmd {
         #[command(subcommand)]
         action: Option<CeqAction>,
     },
+    /// Virtual 7.1 surround on the Game channel: on/off.
+    Surround { state: OnOff },
     /// Microphone processing ("Sintonia Mic"): show, or change a setting.
     Mic {
         #[command(subcommand)]
@@ -266,6 +268,7 @@ fn run() -> Result<()> {
             return ceq(channel.channel(), action.unwrap_or(CeqAction::Show));
         }
         Cmd::Mic { action } => return mic(action.unwrap_or(MicAction::Show)),
+        Cmd::Surround { state } => Request::SetSurround { on: on(state) },
     };
     match call(&request)? {
         Response::Ok => Ok(()),
@@ -365,7 +368,14 @@ fn print_state(st: &State) {
             println!("  #{:<5} {:<28} -> {ch}", s.index, s.app);
         }
     }
-    println!();
+    println!(
+        "\nSurround: {}",
+        match (st.surround, st.surround_available) {
+            (true, _) => "on (Game is virtual 7.1)",
+            (false, true) => "off",
+            (false, false) => "off (needs libmysofa)",
+        }
+    );
     print_mic(st);
     if !st.settings.is_empty() {
         println!("\nSaved headset settings");

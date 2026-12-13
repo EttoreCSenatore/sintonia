@@ -6,7 +6,7 @@ App de controle para Linux do headset sem fio **SteelSeries Arctis Nova 7**,
 que não tem software oficial para Linux. O Sintonia quer fazer o que o
 SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGPL-3.0.
 
-## O que já funciona (v0.4)
+## O que já funciona (v0.5)
 - Nível de bateria, se está carregando, headset ligado/desligado
 - Configurações do headset: sidetone, volume do mic, LED do mic, limitador de
   volume, desligamento automático, opções de Bluetooth, EQ de 10 bandas no
@@ -27,6 +27,10 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
   opcional, ganho de saída e um EQ paramétrico próprio. Ele vira a entrada
   padrão; medidores de nível ao vivo mostram o mic cru ao lado do que os outros
   ouvem.
+- **Surround 7.1 virtual** no canal Game, como o Spatial Audio do Sonar: jogos
+  com saída 7.1 são posicionados ao redor da sua cabeça com uma HRTF (MIT KEMAR,
+  que vem com a libmysofa), então dá para distinguir frente e trás. O EQ do Game
+  continua valendo.
 
 | Mixer | Headset |
 |---|---|
@@ -37,7 +41,7 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
 | ![Roteamento](docs/screenshots/routing.png) | |
 
 Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos:
-surround virtual, modo streamer, perfis automáticos.
+modo streamer, perfis automáticos.
 
 ## Instalação
 Precisa de Rust, GTK 4 e libadwaita, PipeWire com `pipewire-pulse` (para o `pactl`),
@@ -70,6 +74,7 @@ sintonia ceq game preset "Footsteps (FPS)"   # EQ do canal; também: show, prese
 sintonia move 396 chat        # move um stream que está tocando agora
 sintonia mic                  # Sintonia Mic: mostra; também on/off, noise, keyboard, agc, high-pass, gain
 sintonia ceq mic preset "Voice clarity"      # o mic tem o seu próprio EQ
+sintonia surround on          # 7.1 virtual no Game
 sintonia --help
 ```
 
@@ -86,6 +91,13 @@ mudança no EQ (inclusive trocar de preset) vale na hora, sem interromper o que
 está tocando. A roda ajusta o volume da saída de cada cadeia, então
 os volumes de canal que você define no mixer do desktop não são alterados.
 Quando o daemon para, os canais somem e a sua saída padrão anterior volta.
+
+Com o surround ligado, o sink do Game tem 8 canais (7.1). Cada um passa pelo
+spatializer SOFA do PipeWire no ângulo do seu alto-falante (frente ±30°, laterais
+±90°, trás ±150°), os resultados são mixados por ouvido e o EQ do Game roda em
+cada ouvido. Ligar ou desligar recria só o canal Game (menos de um segundo),
+mantendo o volume e os apps dele. Custa cerca de 10 % de um núcleo da CPU
+enquanto o Game está tocando.
 
 O Sintonia Mic são dois processos do PipeWire. O primeiro roda a redução de
 ruído do WebRTC no mic do headset (o módulo echo-cancel, sem usar o caminho de

@@ -102,6 +102,10 @@ pub enum Request {
     SetMicEq {
         eq: ChannelEq,
     },
+    /// Virtual 7.1 surround on the Game channel (HRTF to stereo).
+    SetSurround {
+        on: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -139,6 +143,10 @@ pub struct State {
     pub mic_running: bool,
     /// Why the mic chain is not running, when it should be.
     pub mic_error: Option<String>,
+    /// Game is in virtual 7.1 surround.
+    pub surround: bool,
+    /// HRTF data is installed, so surround can be turned on.
+    pub surround_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

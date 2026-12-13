@@ -404,15 +404,11 @@ fn start_audio(
     sink: &str,
     previous_default: &mut Option<String>,
 ) -> Result<audio::Mixer> {
-    let eqs = shared
-        .lock()
-        .unwrap()
-        .config
-        .eq
-        .clone()
-        .into_iter()
-        .collect();
-    let mixer = audio::Mixer::start(sink, &eqs)?;
+    let (eqs, surround) = {
+        let g = shared.lock().unwrap();
+        (g.config.eq.clone().into_iter().collect(), g.config.surround)
+    };
+    let mixer = audio::Mixer::start(sink, &eqs, surround)?;
     log(format!("virtual channels up on {sink}"));
     let (make_default, wheel) = {
         let g = shared.lock().unwrap();
@@ -589,6 +585,36 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             apply_mic(shared, &mic, &eq)?;
             Response::Ok
         }
+        Request::SetSurround { on } => {
+            if on && audio::sofa_file().is_none() {
+                anyhow::bail!("virtual surround needs HRTF data: install libmysofa");
+            }
+            let (game_eq, make_default, wheel) = {
+                let mut g = shared.lock().unwrap();
+                g.config.surround = on;
+                g.config.save()?;
+                (
+                    g.config.eq.get(&Channel::Game).cloned().unwrap_or_default(),
+                    g.config.make_default,
+                    g.status.map(|s| (s.chatmix_game, s.chatmix_chat)),
+                )
+            };
+            let rebuilt = match MIXER.lock().unwrap().as_mut() {
+                Some(m) => m.set_surround(on, &game_eq)?,
+                None => false, // saved; used when the channels start
+            };
+            if rebuilt {
+                log(format!("Game surround {}", if on { "on" } else { "off" }));
+                // Game's sink and output came back new: restore what lived on them.
+                if make_default {
+                    audio::set_default_sink(&audio::sink_name(Channel::Game))?;
+                }
+                if let Some((g, c)) = wheel {
+                    audio::set_wheel(&audio::wheel_levels(g, c))?;
+                }
+            }
+            Response::Ok
+        }
         Request::MoveStream { index, channel } => {
             audio::move_stream(index, channel)?;
             Response::Ok
@@ -638,6 +664,8 @@ fn state(shared: &SharedRef) -> State {
         mic: g.config.mic,
         mic_eq: g.config.mic_eq.clone(),
         mic_error: g.mic_error.clone(),
+        surround: g.config.surround,
+        surround_available: audio::sofa_file().is_some(),
         eq: Channel::ALL
             .iter()
             .map(|c| (*c, g.config.eq.get(c).cloned().unwrap_or_default()))
