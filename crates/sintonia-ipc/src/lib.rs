@@ -1,10 +1,13 @@
 //! JSON-lines protocol over a Unix socket in $XDG_RUNTIME_DIR.
 //! One request per line, one response per line.
 
+pub mod eq;
+
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
+pub use eq::{Band, ChannelEq, FilterKind};
 use serde::{Deserialize, Serialize};
 pub use sintonia_device::{CallAction, Setting, Status};
 
@@ -76,6 +79,19 @@ pub enum Request {
         index: u32,
         channel: Channel,
     },
+    /// Per-channel parametric EQ (runs in PipeWire, not on the headset).
+    SetEq {
+        channel: Channel,
+        eq: ChannelEq,
+    },
+    /// Save or replace a user EQ preset.
+    SaveEqPreset {
+        name: String,
+        eq: ChannelEq,
+    },
+    DeleteEqPreset {
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -101,6 +117,10 @@ pub struct State {
     pub channels: Vec<(Channel, ChannelState)>,
     pub routes: Vec<(String, Channel)>,
     pub streams: Vec<Stream>,
+    /// Parametric EQ of each channel.
+    pub eq: Vec<(Channel, ChannelEq)>,
+    /// User presets (built-in ones come from `eq::builtin_presets`).
+    pub eq_presets: Vec<(String, ChannelEq)>,
     /// Set when the audio side could not start (e.g. headset sink missing).
     pub audio_error: Option<String>,
 }

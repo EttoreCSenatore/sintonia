@@ -6,7 +6,7 @@ Linux control app for the **SteelSeries Arctis Nova 7** wireless headset, which
 has no official Linux software. Sintonia aims to do what SteelSeries GG and
 Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 
-## What works today (v0.2)
+## What works today (v0.3)
 - Battery level, charging state, headset on/off
 - Headset settings: sidetone, mic volume, mic LED, volume limiter, auto-off,
   Bluetooth options, on-device 10-band EQ with presets. They are saved and
@@ -17,6 +17,11 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 - **Desktop app** (GTK4 / libadwaita) with Mixer, Headset, Equalizer and Routing
   pages, plus a **tray icon** with battery and wheel status
 - Notifications for low battery (15 % and 5 %) and a finished charge
+- **Parametric EQ on every channel**, like Sonar's: 10 bands (peak, shelves,
+  high/low pass, notch), preamp, live frequency-response curve, built-in presets
+  (Footsteps, Voice clarity, Bass boost…), your own presets, and AutoEq /
+  Equalizer APO import and export. Includes a **correction curve for the Nova 7**
+  from AutoEq.
 
 | Mixer | Headset |
 |---|---|
@@ -24,7 +29,7 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 | **Equalizer** | **Routing** |
 | ![Equalizer](docs/screenshots/eq.png) | ![Routing](docs/screenshots/routing.png) |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: per-channel parametric EQ, mic noise suppression, virtual surround, streamer mode, auto profiles.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: mic noise suppression, virtual surround, streamer mode, auto profiles.
 
 ## Install
 Needs Rust, GTK 4 and libadwaita, PipeWire with `pipewire-pulse` (for `pactl`),
@@ -50,6 +55,7 @@ sintonia sidetone medium
 sintonia eq bass              # or 10 gains in dB: sintonia eq 3 2 0 0 0 0 0 1 2 3
 sintonia volume chat 80
 sintonia route firefox media  # send Firefox to the Media channel from now on
+sintonia ceq game preset "Footsteps (FPS)"   # channel EQ; also: show, presets, band, import, export
 sintonia move 396 chat        # move one playing stream now
 sintonia --help
 ```
@@ -59,11 +65,16 @@ Settings are in `~/.config/sintonia/config.toml`.
 
 ## How it works
 `sintoniad` talks to the headset over hidraw ([protocol](docs/PROTOCOL.md)) and
-creates one PipeWire loopback per channel: apps play into the virtual sink, and
-the loopback plays into the headset. The wheel sets the volume of each loopback's
-output, so the channel volumes you set in your desktop mixer are left alone.
+creates one PipeWire filter-chain per channel: apps play into the virtual sink,
+the chain applies the channel's EQ and plays into the headset. EQ changes apply
+live; changing a band's filter type rebuilds only that channel, keeping its volume
+and apps. The wheel sets the volume of each chain's output, so the channel volumes you set in your desktop mixer are left alone.
 When the daemon stops, the channels disappear and your previous default output
 comes back.
+
+## Credits
+The Nova 7 correction preset comes from [AutoEq](https://github.com/jaakkopasanen/AutoEq)
+(MIT licence, © Jaakko Pasanen), based on a Rtings measurement.
 
 ## Supported headsets
 Arctis Nova 7, 7X, 7x v2, Nova 7 Wireless Gen 2, Diablo IV and WoW editions

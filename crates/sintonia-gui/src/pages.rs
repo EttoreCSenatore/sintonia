@@ -411,9 +411,10 @@ pub fn headset(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
 pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     let page = adw::PreferencesPage::new();
+    let channel_update = crate::channel_eq::build(ctx, &page);
     let eq_group = group(
-        "Headset equalizer",
-        Some("Runs inside the headset, so it applies to everything you hear on it. Steps of 1 dB."),
+        "Headset equalizer (on the headset)",
+        Some("Runs inside the headset itself, on top of the channel EQ. Steps of 1 dB."),
     );
     let mut names: Vec<&str> = EQ_PRESETS.iter().map(|(n, _)| *n).collect();
     names.push("Custom");
@@ -550,6 +551,7 @@ pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     }
 
     let update = move |st: &State| {
+        channel_update(st);
         if touched.get().is_some_and(|t| t.elapsed() < GRACE) {
             return;
         }

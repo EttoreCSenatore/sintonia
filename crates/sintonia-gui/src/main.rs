@@ -3,6 +3,7 @@
 //! `sintonia-gui --hidden` starts in the tray only (used for autostart).
 //! Closing the window keeps the tray running; quit from the tray menu.
 
+mod channel_eq;
 mod ctx;
 mod pages;
 mod tray;
@@ -24,7 +25,12 @@ const APP_ID: &str = "io.github.EttoreCSenatore.Sintonia";
 fn main() -> glib::ExitCode {
     gtk::gio::resources_register_include!("sintonia.gresource").expect("bundled resources");
     let hidden = std::env::args().any(|a| a == "--hidden");
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let mut builder = adw::Application::builder().application_id(APP_ID);
+    if std::env::var_os("SINTONIA_SCREENSHOT").is_some() {
+        // Never hand off to (and pop up) the user's running instance.
+        builder = builder.flags(gtk::gio::ApplicationFlags::NON_UNIQUE);
+    }
+    let app = builder.build();
     let started = Rc::new(Cell::new(false));
     app.connect_activate(move |app| {
         // A second launch re-activates the running instance: show the window.
@@ -216,6 +222,9 @@ fn build(app: &adw::Application, show: bool) {
         });
     }
 
+    if screenshot.is_some() {
+        window.set_default_size(820, 1500);
+    }
     if show || screenshot.is_some() {
         window.present();
     }

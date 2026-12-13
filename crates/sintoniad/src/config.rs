@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::mem::discriminant;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use sintonia_ipc::{Channel, Setting};
+use sintonia_ipc::{Channel, ChannelEq, Setting};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -16,6 +17,16 @@ pub struct Config {
     pub settings: Vec<Setting>,
     /// App routing: substring of app name/binary -> channel.
     pub routes: Vec<Route>,
+    /// Parametric EQ per channel.
+    pub eq: BTreeMap<Channel, ChannelEq>,
+    /// User EQ presets.
+    pub eq_presets: Vec<NamedEq>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NamedEq {
+    pub name: String,
+    pub eq: ChannelEq,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -34,6 +45,8 @@ impl Default for Config {
             make_default: true,
             poll_ms: 1000,
             settings: Vec::new(),
+            eq: BTreeMap::new(),
+            eq_presets: Vec::new(),
             routes: vec![
                 route("discord", Channel::Chat),
                 route("vesktop", Channel::Chat),
@@ -102,6 +115,12 @@ mod tests {
         c.remember(Setting::Sidetone(1));
         c.remember(Setting::Sidetone(3));
         c.remember(Setting::Equalizer([1.0; 10]));
+        let autoeq = ChannelEq::from_autoeq(sintonia_ipc::eq::NOVA7_AUTOEQ).unwrap();
+        c.eq.insert(Channel::Game, autoeq.clone());
+        c.eq_presets.push(NamedEq {
+            name: "Mine".into(),
+            eq: autoeq.clone(),
+        });
         let back: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
         assert_eq!(
             back.settings,
@@ -109,5 +128,7 @@ mod tests {
         );
         assert_eq!(back.route_for("vesktop vesktop"), Some(Channel::Chat));
         assert_eq!(back.route_for("firefox"), None);
+        assert_eq!(back.eq.get(&Channel::Game), Some(&autoeq));
+        assert_eq!(back.eq_presets[0].eq, autoeq);
     }
 }

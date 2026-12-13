@@ -31,12 +31,14 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 - ✅ Notifications: low battery (15 %, 5 %), charging done
 - 📋 Quick mute and wheel readout in the tray menu; headset on/off notifications
 
-## S3 — Sonar EQ ⏳
-- Per-channel parametric EQ (up to 10 bands: peak, shelves, high/low pass, Q) via PipeWire filter-chain, live updates
-- Preset library per channel, import/export; game presets like Sonar's
-- AutoEQ correction curve for the Nova 7 (from other apps, not in Sonar)
+## S3 — Sonar EQ (v0.3)
+- ✅ Per-channel parametric EQ (10 bands: peak, shelves, high/low pass, notch, Q) via PipeWire filter-chain, live updates
+- ✅ Frequency-response curve, preamp, per-channel on/off
+- ✅ Built-in presets (Footsteps, Immersion, Voice clarity, Bass boost, Music), saved user presets, AutoEq / Equalizer APO import and export
+- ✅ AutoEq correction curve for the Nova 7 (not in Sonar)
+- 📋 Drag the points on the curve; per-game presets switch with S6 profiles
 
-## S4 — Microphone 📋
+## S4 — Microphone ⏳
 - Noise suppression (RNNoise / DeepFilterNet) ≈ Sonar ClearCast AI
 - Noise gate, compressor, volume normalisation (AGC), mic EQ
 - Virtual "Sintonia Mic" source; mic test (record + playback)

@@ -1,7 +1,8 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use sintonia_ipc::{
-    CallAction, Channel, EQ_PRESETS as PRESETS, Request, Response, Setting, State, call,
+    Band, CallAction, Channel, ChannelEq, EQ_PRESETS as PRESETS, FilterKind, Request, Response,
+    Setting, State, call, eq::builtin_presets,
 };
 
 #[derive(Parser)]
@@ -53,6 +54,76 @@ enum Cmd {
     Unroute { pattern: String },
     /// Move a playing stream (index from `status`) to a channel now.
     Move { index: u32, channel: Ch },
+    /// Parametric EQ of a channel (runs in PipeWire, per channel).
+    Ceq {
+        channel: Ch,
+        #[command(subcommand)]
+        action: Option<CeqAction>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CeqAction {
+    /// Show the bands (default).
+    Show,
+    On,
+    Off,
+    /// Load a built-in or saved preset (quote names with spaces).
+    Preset {
+        name: String,
+    },
+    /// List built-in and saved presets.
+    Presets,
+    /// Load an AutoEq / Equalizer APO ParametricEQ.txt file.
+    Import {
+        file: std::path::PathBuf,
+    },
+    /// Print the EQ in AutoEq / Equalizer APO format.
+    Export,
+    /// Set one band: number 1-10, type, frequency Hz, gain dB, Q.
+    Band {
+        n: usize,
+        kind: Kind,
+        freq: f32,
+        gain: f32,
+        q: f32,
+    },
+    /// Turn one band off.
+    BandOff {
+        n: usize,
+    },
+    /// Gain before the filters, in dB.
+    Preamp {
+        #[arg(allow_hyphen_values = true)]
+        db: f32,
+    },
+    /// Save the current EQ as a named preset.
+    Save {
+        name: String,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Kind {
+    Peak,
+    LowShelf,
+    HighShelf,
+    LowPass,
+    HighPass,
+    Notch,
+}
+
+impl From<Kind> for FilterKind {
+    fn from(k: Kind) -> Self {
+        match k {
+            Kind::Peak => FilterKind::Peaking,
+            Kind::LowShelf => FilterKind::LowShelf,
+            Kind::HighShelf => FilterKind::HighShelf,
+            Kind::LowPass => FilterKind::LowPass,
+            Kind::HighPass => FilterKind::HighPass,
+            Kind::Notch => FilterKind::Notch,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -134,6 +205,9 @@ fn run() -> Result<()> {
             index,
             channel: channel.into(),
         },
+        Cmd::Ceq { channel, action } => {
+            return ceq(channel.into(), action.unwrap_or(CeqAction::Show));
+        }
     };
     match call(&request)? {
         Response::Ok => Ok(()),
@@ -233,6 +307,120 @@ fn print_state(st: &State) {
         println!("\nSaved headset settings");
         for s in &st.settings {
             println!("  {s:?}");
+        }
+    }
+}
+
+fn get_state() -> Result<State> {
+    match call(&Request::GetState)? {
+        Response::State(s) => Ok(s),
+        Response::Error { message } => bail!(message),
+        Response::Ok => bail!("unexpected reply"),
+    }
+}
+
+fn ceq(channel: Channel, action: CeqAction) -> Result<()> {
+    let state = get_state()?;
+    let mut eq = state
+        .eq
+        .iter()
+        .find(|(c, _)| *c == channel)
+        .map(|(_, e)| e.clone())
+        .unwrap_or_default();
+    let band = |n: usize| -> Result<usize> {
+        if (1..=sintonia_ipc::eq::BAND_COUNT).contains(&n) {
+            Ok(n - 1)
+        } else {
+            bail!("band must be 1-10")
+        }
+    };
+    match action {
+        CeqAction::Show => {
+            print_eq(channel, &eq);
+            return Ok(());
+        }
+        CeqAction::Export => {
+            print!("{}", eq.to_autoeq());
+            return Ok(());
+        }
+        CeqAction::Presets => {
+            for (name, _) in builtin_presets() {
+                println!("{name}");
+            }
+            for (name, _) in &state.eq_presets {
+                println!("{name} (saved)");
+            }
+            return Ok(());
+        }
+        CeqAction::Save { name } => return send(Request::SaveEqPreset { name, eq }),
+        CeqAction::On => eq.enabled = true,
+        CeqAction::Off => eq.enabled = false,
+        CeqAction::Preset { name } => {
+            let found = builtin_presets()
+                .into_iter()
+                .map(|(n, e)| (n.to_owned(), e))
+                .chain(state.eq_presets.iter().cloned())
+                .find(|(n, _)| n.eq_ignore_ascii_case(&name));
+            let Some((_, preset)) = found else {
+                bail!("no preset named {name:?}; see `sintonia ceq <channel> presets`")
+            };
+            eq = preset;
+        }
+        CeqAction::Import { file } => {
+            eq = ChannelEq::from_autoeq(&std::fs::read_to_string(&file)?)
+                .map_err(anyhow::Error::msg)?;
+        }
+        CeqAction::Band {
+            n,
+            kind,
+            freq,
+            gain,
+            q,
+        } => {
+            eq.bands[band(n)?] = Band {
+                enabled: true,
+                kind: kind.into(),
+                freq,
+                gain,
+                q,
+            };
+        }
+        CeqAction::BandOff { n } => eq.bands[band(n)?].enabled = false,
+        CeqAction::Preamp { db } => eq.preamp = db,
+    }
+    send(Request::SetEq { channel, eq })
+}
+
+fn send(req: Request) -> Result<()> {
+    match call(&req)? {
+        Response::Error { message } => bail!(message),
+        _ => Ok(()),
+    }
+}
+
+fn print_eq(channel: Channel, eq: &ChannelEq) {
+    println!(
+        "{} EQ: {}  preamp {:+.1} dB",
+        channel.title(),
+        if eq.enabled { "on" } else { "off" },
+        eq.preamp
+    );
+    for (i, b) in eq.bands.iter().enumerate() {
+        if b.enabled {
+            let gain = if b.kind.uses_gain() {
+                format!("{:+5.1} dB", b.gain)
+            } else {
+                "        ".into()
+            };
+            println!(
+                "  {:>2}  {:<10} {:>7.0} Hz  {gain}  Q {:.2}",
+                i + 1,
+                b.kind.title(),
+                b.freq,
+                b.q
+            );
+        } else {
+            println!("  {:>2}  (off)", i + 1);
         }
     }
 }

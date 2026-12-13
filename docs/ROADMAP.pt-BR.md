@@ -31,12 +31,14 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 - ✅ Notificações: bateria baixa (15 %, 5 %), carga completa
 - 📋 Mudo rápido e leitura da roda no menu da bandeja; avisos de headset ligado/desligado
 
-## S3 — EQ do Sonar ⏳
-- EQ paramétrico por canal (até 10 bandas: pico, shelves, passa-altas/baixas, Q) via filter-chain do PipeWire, ao vivo
-- Biblioteca de presets por canal, importar/exportar; presets de jogos como no Sonar
-- Curva de correção AutoEQ para o Nova 7 (de outros apps, não existe no Sonar)
+## S3 — EQ do Sonar (v0.3)
+- ✅ EQ paramétrico por canal (10 bandas: pico, shelves, passa-altas/baixas, notch, Q) via filter-chain do PipeWire, ao vivo
+- ✅ Curva de resposta, pré-amplificação, liga/desliga por canal
+- ✅ Presets prontos (Passos, Imersão, Clareza de voz, Graves, Música), presets salvos do usuário, importar/exportar AutoEq / Equalizer APO
+- ✅ Curva de correção AutoEq para o Nova 7 (não existe no Sonar)
+- 📋 Arrastar os pontos na curva; presets por jogo trocam junto com os perfis do S6
 
-## S4 — Microfone 📋
+## S4 — Microfone ⏳
 - Supressão de ruído (RNNoise / DeepFilterNet) ≈ ClearCast AI do Sonar
 - Noise gate, compressor, normalização de volume (AGC), EQ do mic
 - Fonte virtual "Sintonia Mic"; teste de mic (gravar + ouvir)

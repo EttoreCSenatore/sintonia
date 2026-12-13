@@ -27,6 +27,9 @@ struct Shared {
 
 type SharedRef = Arc<Mutex<Shared>>;
 
+/// The running virtual channels, shared by the audio loop and IPC requests.
+static MIXER: Mutex<Option<audio::Mixer>> = Mutex::new(None);
+
 enum DevMsg {
     Report(Report),
     ReaderGone,
@@ -268,12 +271,12 @@ fn apply_wheel(last: &mut Option<(u8, u8)>, wheel: (u8, u8)) {
 
 fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
     let mut previous_default: Option<String> = None;
-    let mut mixer: Option<audio::Mixer> = None;
     let mut watching = false;
 
     while running.load(Ordering::SeqCst) {
         let headset_sink = audio::find_headset_sink().ok().flatten();
-        let needs_restart = match (&mut mixer, &headset_sink) {
+        let mut mixer = MIXER.lock().unwrap();
+        let needs_restart = match (&mut *mixer, &headset_sink) {
             (Some(m), Some(sink)) => !m.healthy() || &m.headset_sink != sink,
             (Some(_), None) => true,
             (None, _) => true,
@@ -286,7 +289,7 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
             match headset_sink {
                 Some(sink) => match start_audio(shared, &sink, &mut previous_default) {
                     Ok(m) => {
-                        mixer = Some(m);
+                        *mixer = Some(m);
                         shared.lock().unwrap().audio_error = None;
                         if !watching {
                             watching = start_router(shared).is_ok();
@@ -299,6 +302,7 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
                 }
             }
         }
+        drop(mixer);
         for _ in 0..20 {
             if !running.load(Ordering::SeqCst) {
                 break;
@@ -306,7 +310,7 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    drop(mixer);
+    MIXER.lock().unwrap().take();
     restore_default(&mut previous_default);
 }
 
@@ -323,7 +327,15 @@ fn start_audio(
     sink: &str,
     previous_default: &mut Option<String>,
 ) -> Result<audio::Mixer> {
-    let mixer = audio::Mixer::start(sink)?;
+    let eqs = shared
+        .lock()
+        .unwrap()
+        .config
+        .eq
+        .clone()
+        .into_iter()
+        .collect();
+    let mixer = audio::Mixer::start(sink, &eqs)?;
     log(format!("virtual channels up on {sink}"));
     let (make_default, wheel) = {
         let g = shared.lock().unwrap();
@@ -446,6 +458,49 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             g.config.save()?;
             Response::Ok
         }
+        Request::SetEq { channel, eq } => {
+            let eq = eq.normalized();
+            {
+                let mut g = shared.lock().unwrap();
+                g.config.eq.insert(channel, eq.clone());
+                g.config.save()?;
+            }
+            let rebuilt = match MIXER.lock().unwrap().as_mut() {
+                Some(m) => m.set_eq(channel, &eq)?,
+                None => false, // saved; applied when the channels start
+            };
+            if rebuilt {
+                let wheel = shared
+                    .lock()
+                    .unwrap()
+                    .status
+                    .map(|s| (s.chatmix_game, s.chatmix_chat));
+                if let Some((g, c)) = wheel {
+                    audio::set_wheel(&audio::wheel_levels(g, c))?;
+                }
+            }
+            Response::Ok
+        }
+        Request::SaveEqPreset { name, eq } => {
+            let name = name.trim().to_owned();
+            if name.is_empty() {
+                anyhow::bail!("preset name is empty");
+            }
+            let mut g = shared.lock().unwrap();
+            g.config.eq_presets.retain(|p| p.name != name);
+            g.config.eq_presets.push(config::NamedEq {
+                name,
+                eq: eq.normalized(),
+            });
+            g.config.save()?;
+            Response::Ok
+        }
+        Request::DeleteEqPreset { name } => {
+            let mut g = shared.lock().unwrap();
+            g.config.eq_presets.retain(|p| p.name != name);
+            g.config.save()?;
+            Response::Ok
+        }
         Request::MoveStream { index, channel } => {
             audio::move_stream(index, channel)?;
             Response::Ok
@@ -470,6 +525,16 @@ fn state(shared: &SharedRef) -> State {
             .map(|r| (r.pattern.clone(), r.channel))
             .collect(),
         audio_error: g.audio_error.clone(),
+        eq: Channel::ALL
+            .iter()
+            .map(|c| (*c, g.config.eq.get(c).cloned().unwrap_or_default()))
+            .collect(),
+        eq_presets: g
+            .config
+            .eq_presets
+            .iter()
+            .map(|p| (p.name.clone(), p.eq.clone()))
+            .collect(),
         ..Default::default()
     };
     drop(g);
