@@ -60,6 +60,8 @@ enum Cmd {
         #[command(subcommand)]
         action: Option<CeqAction>,
     },
+    /// Start the service and tray icon at login: show, on or off.
+    Autostart { state: Option<OnOff> },
     /// Virtual 7.1 surround on the Game channel: on/off.
     Surround { state: OnOff },
     /// Streamer mode: the "Sintonia Stream" mix for OBS.
@@ -293,6 +295,14 @@ fn run() -> Result<()> {
         }
         Cmd::Mic { action } => return mic(action.unwrap_or(MicAction::Show)),
         Cmd::Surround { state } => Request::SetSurround { on: on(state) },
+        Cmd::Autostart { state } => {
+            if let Some(state) = state {
+                sintonia_ipc::autostart::set(on(state))?;
+            }
+            let now = sintonia_ipc::autostart::is_enabled();
+            println!("Start with the system: {}", if now { "on" } else { "off" });
+            return Ok(());
+        }
         Cmd::Stream { action } => return stream(action.unwrap_or(StreamAction::Show)),
     };
     match call(&request)? {

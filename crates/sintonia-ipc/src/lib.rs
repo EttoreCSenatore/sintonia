@@ -1,6 +1,7 @@
 //! JSON-lines protocol over a Unix socket in $XDG_RUNTIME_DIR.
 //! One request per line, one response per line.
 
+pub mod autostart;
 pub mod eq;
 pub mod mic;
 pub mod stream;

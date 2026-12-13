@@ -75,6 +75,7 @@ sintonia mic                  # Sintonia Mic: show; also on/off, noise, keyboard
 sintonia ceq mic preset "Voice clarity"      # the mic has its own EQ
 sintonia surround on          # virtual 7.1 on Game
 sintonia stream on            # streamer mode; also: volume <channel|mic> <0-150>, mute …
+sintonia autostart on         # start the service and tray icon at login (also on the Headset page)
 sintonia --help
 ```
 
