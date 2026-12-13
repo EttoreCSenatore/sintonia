@@ -81,6 +81,7 @@ enum CeqAction {
     /// Print the EQ in AutoEq / Equalizer APO format.
     Export,
     /// Set one band: number 1-10, type, frequency Hz, gain dB, Q.
+    #[command(allow_negative_numbers = true)]
     Band {
         n: usize,
         kind: Kind,
@@ -163,7 +164,16 @@ impl From<Ch> for Channel {
     }
 }
 
+unsafe extern "C" {
+    fn signal(sig: i32, handler: usize) -> usize;
+}
+
 fn main() {
+    // Exit quietly when piped into `head` instead of panicking on EPIPE.
+    // SAFETY: restoring the default SIGPIPE action (13 = SIGPIPE, 0 = SIG_DFL).
+    unsafe {
+        signal(13, 0);
+    }
     if let Err(e) = run() {
         eprintln!("error: {e:#}");
         std::process::exit(1);

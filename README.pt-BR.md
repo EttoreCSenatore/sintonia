@@ -49,7 +49,9 @@ se não quiser).
 
 ## Uso
 Abra o **Sintonia** pelo menu de apps ou clique no ícone da bandeja. Fechar a
-janela mantém o ícone na bandeja; para sair, use o menu dele. Os mesmos controles
+janela mantém o ícone na bandeja; para sair, use o menu dele. Cada canal tem o
+seu próprio EQ: a página Equalizador abre no canal que está tocando, marca com ♪
+os canais com áudio e mostra quais apps estão em cada canal. Os mesmos controles
 estão na CLI:
 
 ```bash

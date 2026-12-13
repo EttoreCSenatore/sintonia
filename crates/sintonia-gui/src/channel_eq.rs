@@ -25,8 +25,17 @@ struct BandRow {
     q: gtk::SpinButton,
 }
 
+const INTRO: &str =
+    "A parametric EQ for each channel, like Sonar’s. Runs on your computer and changes live.";
+
 struct Editor {
     ctx: CtxRef,
+    group: adw::PreferencesGroup,
+    picker: adw::ToggleGroup,
+    /// The user chose a channel; until then follow where audio is playing.
+    user_picked: Cell<bool>,
+    /// The picker is being changed by code, not by the user.
+    auto_switching: Cell<bool>,
     channel: Cell<Channel>,
     eq: RefCell<ChannelEq>,
     /// Filling widgets from code: their handlers must not react.
@@ -171,7 +180,65 @@ impl Editor {
         self.schedule_send(Duration::ZERO);
     }
 
+    /// Say what plays where, and open on a channel that has audio.
+    fn show_playing(&self, st: &State) {
+        let apps_on = |ch: Channel| -> Vec<&str> {
+            st.streams
+                .iter()
+                .filter(|s| s.channel == Some(ch))
+                .map(|s| s.app.as_str())
+                .collect()
+        };
+        let current = self.channel.get();
+        if !self.user_picked.get()
+            && apps_on(current).is_empty()
+            && let Some(ch) = Channel::ALL.into_iter().find(|c| !apps_on(*c).is_empty())
+        {
+            self.auto_switching.set(true);
+            self.picker.set_active_name(Some(ch.as_str()));
+            self.auto_switching.set(false);
+        }
+        let current = self.channel.get();
+        for ch in Channel::ALL {
+            if let Some(t) = self.picker.toggle_by_name(ch.as_str()) {
+                let busy = !apps_on(ch).is_empty();
+                t.set_label(Some(&if busy {
+                    format!("{} ♪", ch.title())
+                } else {
+                    ch.title().to_owned()
+                }));
+                t.set_tooltip(&if busy {
+                    format!("Playing: {}", apps_on(ch).join(", "))
+                } else {
+                    "Nothing playing".into()
+                });
+            }
+        }
+        let here = apps_on(current);
+        let elsewhere: Vec<String> = Channel::ALL
+            .into_iter()
+            .filter(|c| *c != current && !apps_on(*c).is_empty())
+            .map(|c| format!("{} on {}", apps_on(c).join(", "), c.title()))
+            .collect();
+        let status = match (here.is_empty(), elsewhere.is_empty()) {
+            (false, _) => format!(
+                "Editing {}, where {} is playing.",
+                current.title(),
+                here.join(", ")
+            ),
+            (true, false) => format!(
+                "Nothing is playing on {} right now, so you won’t hear changes. Playing: {}.",
+                current.title(),
+                elsewhere.join("; ")
+            ),
+            (true, true) => "Nothing is playing right now.".into(),
+        };
+        self.group
+            .set_description(Some(&format!("{INTRO}\n{status}")));
+    }
+
     fn update(&self, st: &State) {
+        self.show_playing(st);
         let presets: Vec<(String, ChannelEq)> = st.eq_presets.clone();
         if *self.user_presets.borrow() != presets {
             *self.user_presets.borrow_mut() = presets;
@@ -269,9 +336,7 @@ impl Editor {
 pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
     let main = adw::PreferencesGroup::new();
     main.set_title("Channel equalizer");
-    main.set_description(Some(
-        "A parametric EQ for each channel, like Sonar’s. Runs on your computer and changes live.",
-    ));
+    main.set_description(Some(INTRO));
     let picker = adw::ToggleGroup::new();
     for ch in Channel::ALL {
         picker.add(
@@ -369,6 +434,10 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
 
     let ed = Rc::new(Editor {
         ctx: ctx.clone(),
+        group: main.clone(),
+        picker: picker.clone(),
+        user_picked: Cell::new(std::env::var_os("SINTONIA_EQ_CHANNEL").is_some()),
+        auto_switching: Cell::new(false),
         channel: Cell::new(first),
         eq: RefCell::new(ChannelEq::default()),
         filling: Cell::new(false),
@@ -439,6 +508,9 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
         picker.connect_active_name_notify(move |g| {
             let Some(ed) = weak.upgrade() else { return };
             if let Some(ch) = g.active_name().and_then(|n| Channel::parse(&n)) {
+                if !ed.auto_switching.get() {
+                    ed.user_picked.set(true);
+                }
                 ed.channel.set(ch);
                 ed.touched.set(None); // take the next state as-is
                 if let Some(refresh) = ed.ctx.refresh.borrow().clone() {

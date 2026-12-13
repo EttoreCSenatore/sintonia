@@ -47,7 +47,9 @@ if you don't want that).
 
 ## Use
 Open **Sintonia** from the app menu or click the tray icon. Closing the window
-keeps the tray icon; quit from its menu. The same controls are in the CLI:
+keeps the tray icon; quit from its menu. Each channel has its own EQ: the
+Equalizer page opens on the channel that is playing, marks busy channels with ♪,
+and tells you which apps are on which channel. The same controls are in the CLI:
 
 ```bash
 sintonia                      # status: battery, wheel, channels, streams
