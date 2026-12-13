@@ -1,0 +1,53 @@
+{
+  "link.title.Produto": {
+    "message": "Product"
+  },
+  "link.title.Manual": {
+    "message": "Manual"
+  },
+  "link.title.Técnico": {
+    "message": "Technical"
+  },
+  "link.title.Projeto": {
+    "message": "Project"
+  },
+  "link.item.label.Visão geral": {
+    "message": "Overview"
+  },
+  "link.item.label.Instalação": {
+    "message": "Installation"
+  },
+  "link.item.label.Roadmap": {
+    "message": "Roadmap"
+  },
+  "link.item.label.Mixer": {
+    "message": "Mixer"
+  },
+  "link.item.label.Equalizador": {
+    "message": "Equalizer"
+  },
+  "link.item.label.Microfone": {
+    "message": "Microphone"
+  },
+  "link.item.label.Configurações": {
+    "message": "Settings"
+  },
+  "link.item.label.Arquitetura": {
+    "message": "Architecture"
+  },
+  "link.item.label.Protocolo USB": {
+    "message": "USB protocol"
+  },
+  "link.item.label.Desenvolvimento": {
+    "message": "Development"
+  },
+  "link.item.label.Licença": {
+    "message": "Licence"
+  },
+  "link.item.label.GitHub": {
+    "message": "GitHub"
+  },
+  "copyright": {
+    "message": "Sintonia © 2026 Ettore Senatore. Free software (AGPL-3.0-or-later). Not affiliated with SteelSeries. Built with Docusaurus."
+  }
+}

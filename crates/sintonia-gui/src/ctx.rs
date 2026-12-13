@@ -14,6 +14,8 @@ pub struct Ctx {
     pub refresh: RefCell<Option<Rc<dyn Fn()>>>,
     /// Show the Equalizer page with the mic EQ selected.
     pub open_mic_eq: RefCell<Option<Rc<dyn Fn()>>>,
+    /// The latest daemon state (the Settings dialog is built from it).
+    pub last_state: RefCell<Option<State>>,
     /// Select an EQ target ("game", ..., "mic") in the EQ editor.
     pub select_eq: RefCell<Option<SelectFn>>,
 }
@@ -29,6 +31,7 @@ impl Ctx {
             refresh: RefCell::new(None),
             open_mic_eq: RefCell::new(None),
             select_eq: RefCell::new(None),
+            last_state: RefCell::new(None),
         })
     }
 
@@ -56,8 +59,14 @@ impl Ctx {
     }
 }
 
-/// Fetch state from the daemon on a worker thread.
+/// Fetch state from the daemon on a worker thread. For docs screenshots,
+/// `SINTONIA_FAKE_STATE=<file.json>` reads a made-up state instead, so no
+/// real apps or devices end up in public images.
 pub async fn fetch_state() -> Result<State, String> {
+    if let Some(path) = std::env::var_os("SINTONIA_FAKE_STATE") {
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        return serde_json::from_str(&text).map_err(|e| e.to_string());
+    }
     match gio::spawn_blocking(|| call(&Request::GetState)).await {
         Ok(Ok(Response::State(s))) => Ok(s),
         Ok(Ok(Response::Error { message })) => Err(message),

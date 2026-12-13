@@ -1,0 +1,51 @@
+name: "Bug / Problema"
+description: "Algo não funciona como deveria / Something does not work as it should"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Vulnerabilidade?** Não abra issue: use o relato privado em Security. / **A vulnerability?** Do not open an issue: use private reporting under Security.
+        **Não cole dados pessoais** (nomes de dispositivos, endereços Bluetooth). / **Do not paste personal data** (device names, Bluetooth addresses).
+  - type: input
+    id: version
+    attributes:
+      label: "Versão / Version"
+      description: "Saída de `sintonia --version` / Output of `sintonia --version`"
+    validations: {required: true}
+  - type: input
+    id: headset
+    attributes:
+      label: "Headset e firmware / Headset and firmware"
+      description: "Ex.: Arctis Nova 7, USB 1038:22a1 (`lsusb`)"
+    validations: {required: true}
+  - type: input
+    id: system
+    attributes:
+      label: "Distribuição, desktop e PipeWire / Distro, desktop and PipeWire"
+      description: "Ex.: Arch, KDE Plasma 6, PipeWire 1.6 (`pipewire --version`)"
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: "O que aconteceu / What happened"
+      description: "E o que você esperava. / And what you expected."
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Como reproduzir / Steps to reproduce"
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs"
+      description: "`journalctl --user -u sintoniad -n 100`"
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "Confirmo / I confirm"
+      options:
+        - label: "Removi dados pessoais / I removed personal data"
+          required: true

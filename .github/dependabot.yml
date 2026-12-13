@@ -1,0 +1,35 @@
+# Dependabot.
+# - cooldown: só propõe uma versão publicada há pelo menos 7 dias (pacotes comprometidos costumam ser
+#   retirados em poucos dias). Correções de segurança não esperam.
+# - groups: atualizações menores e de correção vêm num PR só por ecossistema; maiores vêm separadas.
+# - Ações estão fixadas por SHA; o Dependabot atualiza o SHA e o comentário de versão.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    open-pull-requests-limit: 5
+    groups:
+      rust-menores:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /website
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    open-pull-requests-limit: 5
+    groups:
+      docs-menores:
+        update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 remove `baseUrl`, que o @docusaurus/tsconfig ainda usa: esperar o Docusaurus.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    open-pull-requests-limit: 5
+    groups:
+      acoes-menores:
+        update-types: [minor, patch]

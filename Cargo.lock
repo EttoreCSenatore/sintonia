@@ -1072,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "sintonia-audio"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "sintonia-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "sintonia-device"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "sintonia-gui"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1109,13 +1109,14 @@ dependencies = [
  "gtk4",
  "ksni",
  "libadwaita",
+ "serde_json",
  "sintonia-audio",
  "sintonia-ipc",
 ]
 
 [[package]]
 name = "sintonia-ipc"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -1125,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "sintoniad"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "ctrlc",

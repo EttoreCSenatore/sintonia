@@ -1,0 +1,91 @@
+name: CI & Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (formato, clippy, testes, build)
+    runs-on: ubuntu-latest
+    # Fedora has GTK 4.18+ and libadwaita 1.7+, which the app needs (Ubuntu's are older).
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps:
+      - name: Dependências do sistema
+        run: dnf -y -q install cargo clippy rustfmt gcc git gtk4-devel libadwaita-devel
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo --version
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Fumaça do binário
+        run: ./target/release/sintonia --version
+
+  deny:
+    name: Dependências Rust (licenças compatíveis com a AGPL, avisos RustSec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check advisories licenses sources bans
+      - name: Fixação da cadeia de suprimentos (ações por SHA, imagens por digest)
+        run: python3 -I scripts/checar-fixacao.py
+
+  docs:
+    name: Docs (build pt-BR e inglês)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Auditoria npm (avisos aceitos documentados no script)
+        run: python3 ../scripts/auditar-npm.py .
+      - name: Documentação em português e inglês (mesma estrutura)
+        run: python3 ../scripts/checar-traducao.py
+      - name: Licenças das dependências (AGPL-3.0)
+        run: python3 ../scripts/auditar-licencas.py --npm website
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: website/build
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [rust, deny, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

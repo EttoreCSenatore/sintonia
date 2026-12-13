@@ -1,0 +1,45 @@
+/* Sintonia: verde-água (o headset) com destaque violeta (a onda sonora). */
+
+:root {
+  --ifm-color-primary: #0f766e;
+  --ifm-color-primary-dark: #0d6b63;
+  --ifm-color-primary-darker: #0b5c55;
+  --ifm-color-primary-darkest: #084741;
+  --ifm-color-primary-light: #118a80;
+  --ifm-color-primary-lighter: #14a394;
+  --ifm-color-primary-lightest: #2dd4bf;
+  --ifm-code-font-size: 95%;
+  --ifm-font-family-base: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  --cd-accent: #8b5cf6;
+  --cd-paper: #f3fbfa;
+  --cd-card: #ffffff;
+  --cd-line: rgba(15, 118, 110, 0.08);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #2dd4bf;
+  --ifm-color-primary-dark: #2dd4bf;
+  --ifm-color-primary-darker: #14a394;
+  --ifm-color-primary-darkest: #118a80;
+  --ifm-color-primary-light: #5eead4;
+  --ifm-color-primary-lighter: #99f6e4;
+  --ifm-color-primary-lightest: #ccfbf1;
+  --ifm-background-color: #0b1514;
+  --ifm-background-surface-color: #112120;
+  --ifm-navbar-background-color: #112120;
+  --ifm-footer-background-color: #081110;
+  --docusaurus-highlighted-code-line-bg: rgba(45, 212, 191, 0.15);
+  --cd-paper: #0b1514;
+  --cd-card: #112120;
+  --cd-line: rgba(45, 212, 191, 0.07);
+}
+
+[data-theme='dark'] .button--primary {
+  color: #081110;
+}
+
+.markdown img {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 8px;
+}

@@ -1,0 +1,500 @@
+{
+ "device": "Arctis Nova 7",
+ "status": {
+  "connected": true,
+  "charging": false,
+  "battery": 82,
+  "chatmix_game": 100,
+  "chatmix_chat": 64
+ },
+ "settings": [
+  {
+   "setting": "sidetone",
+   "value": 3
+  },
+  {
+   "setting": "volume_limiter",
+   "value": false
+  },
+  {
+   "setting": "equalizer",
+   "value": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "channels": [
+  [
+   "game",
+   {
+    "volume": 100,
+    "mute": false,
+    "wheel": 100
+   }
+  ],
+  [
+   "chat",
+   {
+    "volume": 100,
+    "mute": false,
+    "wheel": 100
+   }
+  ],
+  [
+   "media",
+   {
+    "volume": 100,
+    "mute": false,
+    "wheel": 100
+   }
+  ],
+  [
+   "aux",
+   {
+    "volume": 100,
+    "mute": false,
+    "wheel": 100
+   }
+  ]
+ ],
+ "routes": [
+  [
+   "discord",
+   "chat"
+  ],
+  [
+   "vesktop",
+   "chat"
+  ],
+  [
+   "teamspeak",
+   "chat"
+  ],
+  [
+   "mumble",
+   "chat"
+  ],
+  [
+   "element",
+   "chat"
+  ],
+  [
+   "zoom",
+   "chat"
+  ],
+  [
+   "spotify",
+   "media"
+  ],
+  [
+   "vlc",
+   "media"
+  ],
+  [
+   "mpv",
+   "media"
+  ],
+  [
+   "elisa",
+   "media"
+  ]
+ ],
+ "streams": [
+  {
+   "index": 101,
+   "app": "Firefox",
+   "channel": "game"
+  },
+  {
+   "index": 102,
+   "app": "Discord",
+   "channel": "chat"
+  },
+  {
+   "index": 103,
+   "app": "Spotify",
+   "channel": "media"
+  }
+ ],
+ "eq": [
+  [
+   "game",
+   {
+    "enabled": true,
+    "preamp": -4.9,
+    "bands": [
+     {
+      "enabled": true,
+      "kind": "low_shelf",
+      "freq": 105.0,
+      "gain": -3.0,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 142.0,
+      "gain": -5.7,
+      "q": 0.93
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 331.0,
+      "gain": 5.8,
+      "q": 1.51
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9150.0,
+      "gain": -4.9,
+      "q": 0.89
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 4496.0,
+      "gain": 6.1,
+      "q": 2.79
+     },
+     {
+      "enabled": true,
+      "kind": "high_shelf",
+      "freq": 10000.0,
+      "gain": 4.7,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9662.0,
+      "gain": -2.3,
+      "q": 2.5
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 1814.0,
+      "gain": 1.2,
+      "q": 2.37
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 650.0,
+      "gain": -1.3,
+      "q": 3.63
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 57.0,
+      "gain": 1.0,
+      "q": 4.43
+     }
+    ]
+   }
+  ],
+  [
+   "chat",
+   {
+    "enabled": true,
+    "preamp": -4.9,
+    "bands": [
+     {
+      "enabled": true,
+      "kind": "low_shelf",
+      "freq": 105.0,
+      "gain": -3.0,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 142.0,
+      "gain": -5.7,
+      "q": 0.93
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 331.0,
+      "gain": 5.8,
+      "q": 1.51
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9150.0,
+      "gain": -4.9,
+      "q": 0.89
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 4496.0,
+      "gain": 6.1,
+      "q": 2.79
+     },
+     {
+      "enabled": true,
+      "kind": "high_shelf",
+      "freq": 10000.0,
+      "gain": 4.7,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9662.0,
+      "gain": -2.3,
+      "q": 2.5
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 1814.0,
+      "gain": 1.2,
+      "q": 2.37
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 650.0,
+      "gain": -1.3,
+      "q": 3.63
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 57.0,
+      "gain": 1.0,
+      "q": 4.43
+     }
+    ]
+   }
+  ],
+  [
+   "media",
+   {
+    "enabled": true,
+    "preamp": -4.9,
+    "bands": [
+     {
+      "enabled": true,
+      "kind": "low_shelf",
+      "freq": 105.0,
+      "gain": -3.0,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 142.0,
+      "gain": -5.7,
+      "q": 0.93
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 331.0,
+      "gain": 5.8,
+      "q": 1.51
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9150.0,
+      "gain": -4.9,
+      "q": 0.89
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 4496.0,
+      "gain": 6.1,
+      "q": 2.79
+     },
+     {
+      "enabled": true,
+      "kind": "high_shelf",
+      "freq": 10000.0,
+      "gain": 4.7,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9662.0,
+      "gain": -2.3,
+      "q": 2.5
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 1814.0,
+      "gain": 1.2,
+      "q": 2.37
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 650.0,
+      "gain": -1.3,
+      "q": 3.63
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 57.0,
+      "gain": 1.0,
+      "q": 4.43
+     }
+    ]
+   }
+  ],
+  [
+   "aux",
+   {
+    "enabled": true,
+    "preamp": -4.9,
+    "bands": [
+     {
+      "enabled": true,
+      "kind": "low_shelf",
+      "freq": 105.0,
+      "gain": -3.0,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 142.0,
+      "gain": -5.7,
+      "q": 0.93
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 331.0,
+      "gain": 5.8,
+      "q": 1.51
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9150.0,
+      "gain": -4.9,
+      "q": 0.89
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 4496.0,
+      "gain": 6.1,
+      "q": 2.79
+     },
+     {
+      "enabled": true,
+      "kind": "high_shelf",
+      "freq": 10000.0,
+      "gain": 4.7,
+      "q": 0.7
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 9662.0,
+      "gain": -2.3,
+      "q": 2.5
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 1814.0,
+      "gain": 1.2,
+      "q": 2.37
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 650.0,
+      "gain": -1.3,
+      "q": 3.63
+     },
+     {
+      "enabled": true,
+      "kind": "peaking",
+      "freq": 57.0,
+      "gain": 1.0,
+      "q": 4.43
+     }
+    ]
+   }
+  ]
+ ],
+ "eq_presets": [],
+ "audio_error": null,
+ "mic": {
+  "enabled": true,
+  "noise_suppression": true,
+  "keyboard_suppression": true,
+  "auto_gain": false,
+  "high_pass": true,
+  "gain_db": 0.0
+ },
+ "mic_eq": {
+  "enabled": true,
+  "preamp": 0.0,
+  "bands": []
+ },
+ "mic_running": true,
+ "mic_error": null,
+ "surround": true,
+ "surround_available": true,
+ "stream": {
+  "enabled": true,
+  "game": {
+   "volume": 100,
+   "mute": false
+  },
+  "chat": {
+   "volume": 60,
+   "mute": false
+  },
+  "media": {
+   "volume": 100,
+   "mute": false
+  },
+  "aux": {
+   "volume": 100,
+   "mute": false
+  },
+  "mic": {
+   "volume": 100,
+   "mute": true
+  }
+ },
+ "stream_running": true,
+ "stream_error": null,
+ "version": "0.7.0",
+ "app": {
+  "make_default_output": true,
+  "make_default_input": true,
+  "notify_low_battery": true,
+  "low_battery_percent": 15,
+  "notify_charged": true,
+  "start_hidden": true,
+  "close_to_tray": true
+ }
+}

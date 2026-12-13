@@ -297,7 +297,8 @@ fn run() -> Result<()> {
         Cmd::Surround { state } => Request::SetSurround { on: on(state) },
         Cmd::Autostart { state } => {
             if let Some(state) = state {
-                sintonia_ipc::autostart::set(on(state))?;
+                let hidden = get_state().map(|s| s.app.start_hidden).unwrap_or(true);
+                sintonia_ipc::autostart::set(on(state), hidden)?;
             }
             let now = sintonia_ipc::autostart::is_enabled();
             println!("Start with the system: {}", if now { "on" } else { "off" });

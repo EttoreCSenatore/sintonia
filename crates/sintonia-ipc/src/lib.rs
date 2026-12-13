@@ -1,6 +1,7 @@
 //! JSON-lines protocol over a Unix socket in $XDG_RUNTIME_DIR.
 //! One request per line, one response per line.
 
+pub mod app;
 pub mod autostart;
 pub mod eq;
 pub mod mic;
@@ -10,6 +11,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
+pub use app::AppSettings;
 pub use eq::{Band, ChannelEq, FilterKind};
 pub use mic::MicSettings;
 use serde::{Deserialize, Serialize};
@@ -113,6 +115,10 @@ pub enum Request {
     SetStream {
         stream: StreamSettings,
     },
+    /// App-wide settings (Settings dialog).
+    SetApp {
+        app: AppSettings,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -158,6 +164,11 @@ pub struct State {
     /// True while the "Sintonia Stream" source exists.
     pub stream_running: bool,
     pub stream_error: Option<String>,
+    #[serde(default)]
+    pub app: AppSettings,
+    /// Daemon version, for the About page.
+    #[serde(default)]
+    pub version: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

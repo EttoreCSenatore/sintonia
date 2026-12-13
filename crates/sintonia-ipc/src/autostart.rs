@@ -38,7 +38,8 @@ pub fn is_enabled() -> bool {
     service_enabled() && autostart_file().exists()
 }
 
-pub fn set(on: bool) -> Result<()> {
+/// `hidden`: the tray app starts with its window hidden.
+pub fn set(on: bool, hidden: bool) -> Result<()> {
     let verb = if on { "enable" } else { "disable" };
     let out = Command::new("systemctl")
         .args(["--user", verb, SERVICE])
@@ -54,8 +55,9 @@ pub fn set(on: bool) -> Result<()> {
     if on {
         std::fs::create_dir_all(file.parent().expect("has a parent"))?;
         let entry = format!(
-            "[Desktop Entry]\nType=Application\nName=Sintonia (tray)\nExec={} --hidden\nIcon=audio-headset\nTerminal=false\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
-            gui_command()
+            "[Desktop Entry]\nType=Application\nName=Sintonia (tray)\nExec={}{}\nIcon=audio-headset\nTerminal=false\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
+            gui_command(),
+            if hidden { " --hidden" } else { "" }
         );
         std::fs::write(&file, entry).with_context(|| format!("writing {}", file.display()))?;
     } else if file.exists() {

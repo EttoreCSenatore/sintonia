@@ -1,0 +1,33 @@
+# Changelog
+
+Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](https://semver.org/). Entradas em inglês e português / Entries in English and Portuguese.
+
+## [Unreleased]
+
+## [0.7.0] - 2026-12-13
+
+### Added / Adicionado
+- **Settings dialog** in the style of OMEN Gaming Hub (gear button, Ctrl+, or the tray menu): start with the system, start minimized, keep running in the tray, Sintonia Game / Sintonia Mic as defaults, low-battery level and notifications, About with versions, links and credits. / **Janela de Configurações** no estilo do OMEN Gaming Hub (engrenagem, Ctrl+, ou menu da bandeja): iniciar com o sistema, iniciar minimizado, manter na bandeja, Sintonia Game / Sintonia Mic como padrão, nível e avisos de bateria, Sobre com versões, links e créditos.
+- `sintonia autostart on|off`. / `sintonia autostart on|off`.
+- Documentation site (pt-BR + English), CI, and screenshots made from made-up data (`scripts/screenshots.sh`). / Site de documentação (pt-BR + inglês), CI e capturas feitas com dados inventados (`scripts/screenshots.sh`).
+
+### Fixed / Corrigido
+- Turning off "Sintonia Mic as default input" after a restart now falls back to the headset mic. / Desligar "Sintonia Mic como entrada padrão" depois de reiniciar agora volta para o microfone do headset.
+
+## [0.6.0] - 2026-12-13
+- Streamer mode: a separate "Sintonia Stream" mix for OBS, with its own volume and mute per channel and for the mic. / Modo streamer: uma mixagem "Sintonia Stream" separada para o OBS, com volume e mudo próprios por canal e para o microfone.
+
+## [0.5.0] - 2026-12-13
+- Virtual 7.1 surround on the Game channel (SOFA spatializer, MIT KEMAR HRTF). / Surround 7.1 virtual no canal Game (espacializador SOFA, HRTF MIT KEMAR).
+
+## [0.4.0] - 2026-12-13
+- Sintonia Mic: WebRTC noise reduction, keyboard suppression, rumble filter, auto gain, gain and a mic EQ; Mic page with live meters. / Sintonia Mic: redução de ruído WebRTC, supressão do teclado, filtro de graves, ganho automático, ganho e EQ do microfone; página Mic com medidores ao vivo.
+
+## [0.3.0] - 2026-12-13
+- Sonar-style 10-band parametric EQ on every channel, presets, AutoEq import/export and a Nova 7 correction curve; EQ changes never interrupt playback (0.3.2). / EQ paramétrico de 10 bandas em cada canal, presets, importar/exportar AutoEq e curva de correção do Nova 7; mudanças de EQ não interrompem o som (0.3.2).
+
+## [0.2.0] - 2026-12-13
+- Desktop app (GTK 4 / libadwaita), tray icon and battery notifications. / App de desktop (GTK 4 / libadwaita), ícone na bandeja e avisos de bateria.
+
+## [0.1.0] - 2026-12-13
+- Nova 7 protocol, `sintonia` CLI, `sintoniad` service with Sonar-style channels, ChatMix wheel and app routing. / Protocolo do Nova 7, CLI `sintonia`, serviço `sintoniad` com canais no estilo do Sonar, roda ChatMix e roteamento de apps.

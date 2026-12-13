@@ -7,6 +7,7 @@ mod channel_eq;
 mod ctx;
 mod mic;
 mod pages;
+mod settings;
 mod stream;
 mod tray;
 
@@ -110,6 +111,9 @@ fn build(app: &adw::Application, show: bool) {
     let battery = gtk::Label::new(None);
     battery.add_css_class("dim-label");
     header.pack_start(&battery);
+    let gear = gtk::Button::from_icon_name("emblem-system-symbolic");
+    gear.set_tooltip_text(Some("Settings (Ctrl+,)"));
+    header.pack_end(&gear);
 
     let banner = adw::Banner::new("");
     let view = adw::ToolbarView::new();
@@ -130,6 +134,35 @@ fn build(app: &adw::Application, show: bool) {
 
     // Keep running in the tray when the window is closed.
     let hold = Rc::new(RefCell::new(Some(app.hold())));
+
+    // Settings: gear button, Ctrl+, and the tray menu.
+    let open_settings = {
+        let (ctx, window) = (ctx.clone(), window.clone());
+        Rc::new(move || {
+            window.present();
+            settings::open(&ctx, &window, None);
+        })
+    };
+    {
+        let f = open_settings.clone();
+        gear.connect_clicked(move |_| f());
+        let action = gtk::gio::SimpleAction::new("settings", None);
+        let f = open_settings.clone();
+        action.connect_activate(move |_, _| f());
+        window.add_action(&action);
+        app.set_accels_for_action("win.settings", &["<Control>comma"]);
+    }
+    // Without "keep running in the tray", closing the window quits.
+    {
+        let (app, hold) = (app.clone(), hold.clone());
+        window.connect_close_request(move |w| {
+            if !w.hides_on_close() {
+                hold.borrow_mut().take();
+                app.quit();
+            }
+            glib::Propagation::Proceed
+        });
+    }
 
     // Tray icon on its own thread; commands come back through a channel.
     let (tx, rx) = async_channel::unbounded::<TrayCmd>();
@@ -154,12 +187,18 @@ fn build(app: &adw::Application, show: bool) {
         }
     };
     {
-        let (window, app, hold) = (window.clone(), app.clone(), hold.clone());
+        let (window, app, hold, open_settings) = (
+            window.clone(),
+            app.clone(),
+            hold.clone(),
+            open_settings.clone(),
+        );
         glib::spawn_future_local(async move {
             while let Ok(cmd) = rx.recv().await {
                 match cmd {
                     TrayCmd::Toggle if window.is_visible() => window.set_visible(false),
                     TrayCmd::Toggle | TrayCmd::Show => window.present(),
+                    TrayCmd::Settings => open_settings(),
                     TrayCmd::Quit => {
                         hold.borrow_mut().take();
                         app.quit();
@@ -171,12 +210,14 @@ fn build(app: &adw::Application, show: bool) {
 
     // Poll the daemon: often while the window is open, rarely in the tray.
     let busy = Rc::new(Cell::new(false));
+    let has_tray = tray.is_some();
     let apply = {
-        let (ctx, updaters, banner, battery) = (
+        let (ctx, updaters, banner, battery, window) = (
             ctx.clone(),
             updaters.clone(),
             banner.clone(),
             battery.clone(),
+            window.clone(),
         );
         move |result: Result<State, String>| {
             let summary = match &result {
@@ -193,6 +234,10 @@ fn build(app: &adw::Application, show: bool) {
                         u(st);
                     }
                     ctx.updating.set(false);
+                    *ctx.last_state.borrow_mut() = Some(st.clone());
+                    if has_tray {
+                        window.set_hide_on_close(st.app.close_to_tray);
+                    }
                     summarize(st)
                 }
                 Err(e) => {
@@ -245,6 +290,13 @@ fn build(app: &adw::Application, show: bool) {
     }
     if show || screenshot.is_some() {
         window.present();
+    }
+    if let Ok(page) = std::env::var("SINTONIA_SETTINGS") {
+        // Screenshot aid: open Settings on a page once state has loaded.
+        let (ctx, window) = (ctx.clone(), window.clone());
+        glib::timeout_add_local_once(Duration::from_millis(1200), move || {
+            settings::open(&ctx, &window, Some(&page));
+        });
     }
     if let Some(path) = screenshot {
         // Docs/testing aid: render the window to a PNG once data has loaded, then quit.
