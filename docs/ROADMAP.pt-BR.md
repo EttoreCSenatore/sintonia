@@ -19,7 +19,7 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 
 ## S1 — Mixer estilo Sonar (v0.1)
 - ✅ Canais virtuais: Game, Chat, Media, Aux (PipeWire); Game vira a saída padrão
-- 🔬 Roda ChatMix equilibra Game ↔ Chat (leitura por consulta; falta conferir no headset)
+- ✅ Roda ChatMix equilibra Game ↔ Chat, na hora (eventos enviados pelo headset)
 - ✅ Regras de roteamento por app (Discord → Chat, Spotify → Media, …) e mover streams ao vivo
 - ✅ Volume/mudo por canal, sincronizado com o mixer do desktop
 - ✅ Se recupera sozinho quando o dongle/PipeWire volta

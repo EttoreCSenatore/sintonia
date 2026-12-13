@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub const VENDOR_ID: u16 = 0x1038;
 pub const CONTROL_INTERFACE: u8 = 3;
+pub const EVENT_INTERFACE: u8 = 5;
 const MSG_SIZE: usize = 64;
 
 /// How a model reports battery in byte 2 of the 0xb0 status reply.
@@ -114,14 +115,17 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// A hidraw node of a supported headset.
+/// The hidraw nodes of a supported headset.
 #[derive(Debug, Clone)]
 pub struct DeviceInfo {
+    /// Control interface (3): commands and status replies.
     pub hidraw: PathBuf,
+    /// Event interface (5): the headset pushes ChatMix wheel changes here.
+    pub events: Option<PathBuf>,
     pub model: Model,
 }
 
-/// Scan /sys/class/hidraw for the control interface of a supported headset.
+/// Scan /sys/class/hidraw for a supported headset.
 pub fn find() -> Result<DeviceInfo> {
     find_in(Path::new("/sys/class/hidraw"))
 }
@@ -129,6 +133,8 @@ pub fn find() -> Result<DeviceInfo> {
 fn find_in(sys: &Path) -> Result<DeviceInfo> {
     let mut entries: Vec<_> = fs::read_dir(sys)?.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
+    // (USB device path, interface number, /dev node, model)
+    let mut nodes = Vec::new();
     for entry in entries {
         let dev = entry.path().join("device");
         let Ok(uevent) = fs::read_to_string(dev.join("uevent")) else {
@@ -143,22 +149,39 @@ fn find_in(sys: &Path) -> Result<DeviceInfo> {
         let Some(model) = model_for(pid) else {
             continue;
         };
-        // .../1-4:1.3/0003:1038:22A1.0004 -> parent dir name ends with ":1.<iface>"
+        // .../usb1/1-4/1-4:1.3/0003:1038:22A1.0004 -> interface dir "1-4:1.3"
         let real = fs::canonicalize(&dev).unwrap_or(dev);
-        let iface = real
-            .parent()
-            .and_then(|p| p.file_name())
+        let Some(iface_dir) = real.parent() else {
+            continue;
+        };
+        let iface = iface_dir
+            .file_name()
             .and_then(|n| n.to_str())
             .and_then(|n| n.rsplit('.').next())
             .and_then(|n| n.parse::<u8>().ok());
-        if iface == Some(CONTROL_INTERFACE) {
-            return Ok(DeviceInfo {
-                hidraw: Path::new("/dev").join(entry.file_name()),
-                model: *model,
-            });
+        if let (Some(iface), Some(usb)) = (iface, iface_dir.parent()) {
+            nodes.push((
+                usb.to_path_buf(),
+                iface,
+                Path::new("/dev").join(entry.file_name()),
+                *model,
+            ));
         }
     }
-    Err(Error::NotFound)
+    let (usb, _, hidraw, model) = nodes
+        .iter()
+        .find(|n| n.1 == CONTROL_INTERFACE)
+        .cloned()
+        .ok_or(Error::NotFound)?;
+    let events = nodes
+        .iter()
+        .find(|n| n.0 == usb && n.1 == EVENT_INTERFACE)
+        .map(|n| n.2.clone());
+    Ok(DeviceInfo {
+        hidraw,
+        events,
+        model,
+    })
 }
 
 /// Parse `HID_ID=0003:00001038:000022A1` from a uevent file.
@@ -300,6 +323,21 @@ impl Headset {
         })
     }
 
+    /// Reader for the event interface (wheel changes), if the headset has one.
+    pub fn event_reader(&self) -> Result<Option<HeadsetReader>> {
+        let Some(path) = &self.info.events else {
+            return Ok(None);
+        };
+        let file = File::open(path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied => Error::Permission(path.clone()),
+            _ => Error::Io(e),
+        })?;
+        Ok(Some(HeadsetReader {
+            file,
+            model: self.info.model,
+        }))
+    }
+
     pub fn send(&mut self, command: &[u8]) -> Result<()> {
         let mut buf = [0u8; MSG_SIZE];
         // buf[0] stays 0: the hidraw report number for an unnumbered report.
@@ -336,6 +374,11 @@ impl Headset {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Report {
     Status(Status),
+    /// Pushed by the headset when the wheel moves: `45 game chat`.
+    ChatMix {
+        game: u8,
+        chat: u8,
+    },
     Other(Vec<u8>),
 }
 
@@ -352,10 +395,21 @@ impl HeadsetReader {
         if n == 0 {
             return Err(Error::Io(std::io::ErrorKind::UnexpectedEof.into()));
         }
-        Ok(match parse_status(&self.model, &buf[..n]) {
+        Ok(parse_report(&self.model, &buf[..n]))
+    }
+}
+
+/// Decode an input report from either interface.
+pub fn parse_report(model: &Model, data: &[u8]) -> Report {
+    match data {
+        [0x45, game, chat, ..] => Report::ChatMix {
+            game: (*game).min(100),
+            chat: (*chat).min(100),
+        },
+        _ => match parse_status(model, data) {
             Some(s) => Report::Status(s),
-            None => Report::Other(buf[..n].to_vec()),
-        })
+            None => Report::Other(data.to_vec()),
+        },
     }
 }
 
@@ -399,6 +453,22 @@ mod tests {
     #[test]
     fn rejects_other_reports() {
         assert!(parse_status(&NOVA7, &[0x20, 7, 0, 0, 0, 0]).is_none());
+    }
+
+    #[test]
+    fn parses_pushed_wheel_events() {
+        // Captured from interface 5 while turning the wheel towards chat.
+        assert_eq!(
+            parse_report(&NOVA7, &[0x45, 0x2a, 0x64, 0]),
+            Report::ChatMix {
+                game: 42,
+                chat: 100
+            }
+        );
+        assert!(matches!(
+            parse_report(&NOVA7, &[0xb0, 3, 100, 1, 100, 100]),
+            Report::Status(_)
+        ));
     }
 
     #[test]

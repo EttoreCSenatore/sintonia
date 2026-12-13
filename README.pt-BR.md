@@ -13,7 +13,7 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
   headset com presets. Elas ficam salvas e são reaplicadas sempre que o headset liga.
 - Saídas virtuais estilo Sonar **Game, Chat, Media, Aux**, com volume e mudo por
   canal e roteamento automático por app (Discord → Chat, Spotify → Media, …)
-- A **roda ChatMix** equilibra Game e Chat (em teste, veja o roteiro)
+- A **roda ChatMix** equilibra Game e Chat, como no Windows
 
 Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos: app de
 desktop e bandeja, EQ paramétrico, supressão de ruído no mic, surround virtual,

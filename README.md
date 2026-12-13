@@ -13,7 +13,7 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
   re-applied whenever the headset turns on.
 - Sonar-style virtual outputs **Game, Chat, Media, Aux**, with per-channel volume
   and mute, automatic app routing (Discord → Chat, Spotify → Media, …)
-- The **ChatMix wheel** balances Game and Chat (under test, see the roadmap)
+- The **ChatMix wheel** balances Game and Chat, like on Windows
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: desktop app and tray,
 parametric EQ, mic noise suppression, virtual surround, streamer mode, auto profiles.

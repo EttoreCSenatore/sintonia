@@ -19,7 +19,7 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 
 ## S1 — Sonar mixer (v0.1)
 - ✅ Virtual channels: Game, Chat, Media, Aux (PipeWire), Game set as default output
-- 🔬 ChatMix wheel balances Game ↔ Chat (wheel read by polling; needs a hardware check)
+- ✅ ChatMix wheel balances Game ↔ Chat, instantly (events pushed by the headset)
 - ✅ App routing rules (Discord → Chat, Spotify → Media, …) and moving live streams
 - ✅ Channel volume/mute, kept in sync with the desktop mixer
 - ✅ Self-healing: rebuilds channels when the dongle/PipeWire comes back

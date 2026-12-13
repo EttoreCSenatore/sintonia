@@ -10,7 +10,7 @@ O dongle expõe áudio USB (interfaces 0-2) e três interfaces HID:
 |---|---|---|
 | 3 | `0xffc0` do fabricante, 64 bytes entrada/saída | **controle**: todos os comandos abaixo |
 | 4 | Consumer control | volume +/−, mudo, play/pause (o kernel cuida) |
-| 5 | `0xff00` do fabricante, 64 bytes entrada/saída | desconhecido |
+| 5 | `0xff00` do fabricante, 64 bytes entrada/saída | **eventos**: o headset avisa sozinho quando a roda ChatMix gira |
 
 Os comandos são relatórios de saída de 64 bytes na interface 3. No hidraw, o
 primeiro byte escrito é o número do relatório `0x00`, depois os bytes do comando, completados com zeros.
@@ -34,10 +34,14 @@ Resposta de status (`b0`), conferida no headset:
 | 0 | `b0` | `b0` |
 | 1 | desconhecido | `03` |
 | 2 | bateria (0-100, ou 0-4 em PIDs antigos) | `64` = 100 % |
-| 3 | 0 = headset desligado, 1/2 = carregando, 3 = na bateria | `03` |
+| 3 | 0 = headset desligado, 1/2 = carregando, 3 = na bateria | `03` (visto `01`, `02` carregando) |
 | 4 | ChatMix volume do jogo 0-100 | `64` |
 | 5 | ChatMix volume do chat 0-100 | `64` |
 
-Em aberto: o headset avisa sozinho quando a roda gira? Byte 3 = 1 ou 2 é mesmo
-"carregando"? O passo do EQ é 1 dB ou 0,5 dB? As configurações não podem ser
+Eventos do ChatMix (interface 5, conferido no headset): enquanto a roda gira o
+headset envia `45 gg cc` a cada ~100 ms, com o volume do jogo `gg` e do chat `cc`
+0-100. Centro = `64 64`; girando para o chat o valor do jogo cai, e vice-versa.
+A resposta `b0` traz os mesmos valores e às vezes também chega pela interface 5.
+
+Em aberto: o passo do EQ é 1 dB ou 0,5 dB? As configurações não podem ser
 lidas de volta (a resposta a `20` é `20 07 00…`), por isso o Sintonia as guarda.

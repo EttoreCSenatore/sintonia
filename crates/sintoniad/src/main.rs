@@ -99,24 +99,16 @@ fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
         ));
         shared.lock().unwrap().device = Some(headset.info.model.name.to_owned());
 
-        match headset.reader() {
-            Ok(mut reader) => {
-                let tx = tx.clone();
-                thread::spawn(move || {
-                    loop {
-                        match reader.next_report() {
-                            Ok(r) => {
-                                if tx.send(DevMsg::Report(r)).is_err() {
-                                    return;
-                                }
-                            }
-                            Err(_) => {
-                                let _ = tx.send(DevMsg::ReaderGone);
-                                return;
-                            }
-                        }
-                    }
-                });
+        let readers = headset
+            .reader()
+            .and_then(|r| Ok((r, headset.event_reader()?)));
+        match readers {
+            Ok((control, events)) => {
+                spawn_reader(control, tx.clone());
+                match events {
+                    Some(events) => spawn_reader(events, tx.clone()),
+                    None => log("no event interface: the wheel is read by polling only"),
+                }
             }
             Err(e) => {
                 log(format!("cannot read headset: {e}"));
@@ -131,6 +123,24 @@ fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
         s.device = None;
         s.status = None;
     }
+}
+
+fn spawn_reader(mut reader: sintonia_device::HeadsetReader, tx: Sender<DevMsg>) {
+    thread::spawn(move || {
+        loop {
+            match reader.next_report() {
+                Ok(r) => {
+                    if tx.send(DevMsg::Report(r)).is_err() {
+                        return;
+                    }
+                }
+                Err(_) => {
+                    let _ = tx.send(DevMsg::ReaderGone);
+                    return;
+                }
+            }
+        }
+    });
 }
 
 /// While no headset is present, settings still get saved for later.
@@ -189,17 +199,28 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
                     }
                 }
                 was_connected = status.connected;
-                let wheel = (status.chatmix_game, status.chatmix_chat);
-                if last_wheel != Some(wheel) {
-                    last_wheel = Some(wheel);
-                    if let Err(e) = audio::set_wheel(&audio::wheel_levels(wheel.0, wheel.1)) {
-                        log(format!("cannot apply ChatMix: {e:#}"));
-                    }
-                }
+                apply_wheel(&mut last_wheel, (status.chatmix_game, status.chatmix_chat));
                 shared.lock().unwrap().status = Some(status);
+            }
+            DevMsg::Report(Report::ChatMix { game, chat }) => {
+                apply_wheel(&mut last_wheel, (game, chat));
+                if let Some(s) = shared.lock().unwrap().status.as_mut() {
+                    s.chatmix_game = game;
+                    s.chatmix_chat = chat;
+                }
             }
             DevMsg::Report(Report::Other(_)) => {}
         }
+    }
+}
+
+fn apply_wheel(last: &mut Option<(u8, u8)>, wheel: (u8, u8)) {
+    if *last == Some(wheel) {
+        return;
+    }
+    *last = Some(wheel);
+    if let Err(e) = audio::set_wheel(&audio::wheel_levels(wheel.0, wheel.1)) {
+        log(format!("cannot apply ChatMix: {e:#}"));
     }
 }
 

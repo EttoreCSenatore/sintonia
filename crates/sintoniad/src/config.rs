@@ -10,7 +10,7 @@ use sintonia_ipc::{Channel, Setting};
 pub struct Config {
     /// Make "Sintonia Game" the default output while the daemon runs.
     pub make_default: bool,
-    /// How often to ask the headset for battery/wheel status.
+    /// How often to ask the headset for battery status (the wheel is pushed).
     pub poll_ms: u64,
     /// Headset settings, re-applied every time the headset connects.
     pub settings: Vec<Setting>,
@@ -32,7 +32,7 @@ impl Default for Config {
         };
         Self {
             make_default: true,
-            poll_ms: 250,
+            poll_ms: 1000,
             settings: Vec::new(),
             routes: vec![
                 route("discord", Channel::Chat),
