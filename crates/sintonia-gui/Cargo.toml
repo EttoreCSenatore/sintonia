@@ -12,6 +12,7 @@ async-channel = "2.5.0"
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_18"] }
 ksni = { version = "0.3.9", features = ["blocking"] }
 sintonia-ipc.workspace = true
+sintonia-audio.workspace = true
 
 [build-dependencies]
 glib-build-tools = "0.22.8"

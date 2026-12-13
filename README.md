@@ -6,7 +6,7 @@ Linux control app for the **SteelSeries Arctis Nova 7** wireless headset, which
 has no official Linux software. Sintonia aims to do what SteelSeries GG and
 Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 
-## What works today (v0.3)
+## What works today (v0.4)
 - Battery level, charging state, headset on/off
 - Headset settings: sidetone, mic volume, mic LED, volume limiter, auto-off,
   Bluetooth options, on-device 10-band EQ with presets. They are saved and
@@ -14,22 +14,28 @@ Sonar do on Windows, and then some. Written in Rust, licensed AGPL-3.0.
 - Sonar-style virtual outputs **Game, Chat, Media, Aux**, with per-channel volume
   and mute, automatic app routing (Discord → Chat, Spotify → Media, …)
 - The **ChatMix wheel** balances Game and Chat, like on Windows
-- **Desktop app** (GTK4 / libadwaita) with Mixer, Headset, Equalizer and Routing
-  pages, plus a **tray icon** with battery and wheel status
+- **Desktop app** (GTK4 / libadwaita) with Mixer, Headset, Mic, Equalizer and
+  Routing pages, plus a **tray icon** with battery and wheel status
 - Notifications for low battery (15 % and 5 %) and a finished charge
 - **Parametric EQ on every channel**, like Sonar's: 10 bands (peak, shelves,
   high/low pass, notch), preamp, live frequency-response curve, built-in presets
   (Footsteps, Voice clarity, Bass boost…), your own presets, and AutoEq /
   Equalizer APO import and export. Includes a **correction curve for the Nova 7**
   from AutoEq.
+- **Sintonia Mic**, like Sonar's ClearCast: your headset mic with noise
+  reduction, keyboard-click suppression, rumble filter, optional auto gain, output
+  gain and its own parametric EQ. It becomes the default input; live level meters
+  show the raw mic next to what others hear.
 
 | Mixer | Headset |
 |---|---|
 | ![Mixer](docs/screenshots/mixer.png) | ![Headset](docs/screenshots/headset.png) |
-| **Equalizer** | **Routing** |
-| ![Equalizer](docs/screenshots/eq.png) | ![Routing](docs/screenshots/routing.png) |
+| **Mic** | **Equalizer** |
+| ![Mic](docs/screenshots/mic.png) | ![Equalizer](docs/screenshots/eq.png) |
+| **Routing** | |
+| ![Routing](docs/screenshots/routing.png) | |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: mic noise suppression, virtual surround, streamer mode, auto profiles.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next: virtual surround, streamer mode, auto profiles.
 
 ## Install
 Needs Rust, GTK 4 and libadwaita, PipeWire with `pipewire-pulse` (for `pactl`),
@@ -59,10 +65,13 @@ sintonia volume chat 80
 sintonia route firefox media  # send Firefox to the Media channel from now on
 sintonia ceq game preset "Footsteps (FPS)"   # channel EQ; also: show, presets, band, import, export
 sintonia move 396 chat        # move one playing stream now
+sintonia mic                  # Sintonia Mic: show; also on/off, noise, keyboard, agc, high-pass, gain
+sintonia ceq mic preset "Voice clarity"      # the mic has its own EQ
 sintonia --help
 ```
 
-In your voice app (Discord, TeamSpeak…), pick **Sintonia Chat** as the output.
+In your voice app (Discord, TeamSpeak…), pick **Sintonia Chat** as the output and
+**Sintonia Mic** (or Default) as the input.
 Settings are in `~/.config/sintonia/config.toml`.
 
 ## How it works
@@ -73,6 +82,14 @@ all six filter types, with the unused ones set to pass audio through unchanged, 
 every EQ change (presets included) applies live, without interrupting playback. The wheel sets the volume of each chain's output, so the channel volumes you set in your desktop mixer are left alone.
 When the daemon stops, the channels disappear and your previous default output
 comes back.
+
+Sintonia Mic is two PipeWire processes. The first runs WebRTC noise reduction on
+the headset mic (the echo-cancel module, with its speaker-echo path unused); the
+second applies gain and the mic EQ and provides the "Sintonia Mic" source.
+Changing a WebRTC option restarts only the first, so apps keep their mic.
+There is no noise gate yet: PipeWire 1.6's built-in gate never measures the
+signal (its Level input is clamped to 0), and noise reduction already silences
+the room between words.
 
 ## Credits
 The Nova 7 correction preset comes from [AutoEq](https://github.com/jaakkopasanen/AutoEq)

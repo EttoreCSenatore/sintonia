@@ -6,7 +6,7 @@ App de controle para Linux do headset sem fio **SteelSeries Arctis Nova 7**,
 que não tem software oficial para Linux. O Sintonia quer fazer o que o
 SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGPL-3.0.
 
-## O que já funciona (v0.3)
+## O que já funciona (v0.4)
 - Nível de bateria, se está carregando, headset ligado/desligado
 - Configurações do headset: sidetone, volume do mic, LED do mic, limitador de
   volume, desligamento automático, opções de Bluetooth, EQ de 10 bandas no
@@ -14,7 +14,7 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
 - Saídas virtuais estilo Sonar **Game, Chat, Media, Aux**, com volume e mudo por
   canal e roteamento automático por app (Discord → Chat, Spotify → Media, …)
 - A **roda ChatMix** equilibra Game e Chat, como no Windows
-- **App de desktop** (GTK4 / libadwaita) com as páginas Mixer, Headset,
+- **App de desktop** (GTK4 / libadwaita) com as páginas Mixer, Headset, Mic,
   Equalizador e Roteamento, mais um **ícone na bandeja** com bateria e roda
 - Notificações de bateria baixa (15 % e 5 %) e de carga completa
 - **EQ paramétrico em cada canal**, como no Sonar: 10 bandas (pico, shelves,
@@ -22,16 +22,22 @@ SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGP
   prontos (Passos/FPS, Clareza de voz, Graves…), seus próprios presets e
   importação/exportação no formato AutoEq / Equalizer APO. Inclui uma **curva de
   correção para o Nova 7** do AutoEq.
+- **Sintonia Mic**, como o ClearCast do Sonar: o mic do headset com redução de
+  ruído, supressão de cliques de teclado, filtro de ronco, ganho automático
+  opcional, ganho de saída e um EQ paramétrico próprio. Ele vira a entrada
+  padrão; medidores de nível ao vivo mostram o mic cru ao lado do que os outros
+  ouvem.
 
 | Mixer | Headset |
 |---|---|
 | ![Mixer](docs/screenshots/mixer.png) | ![Headset](docs/screenshots/headset.png) |
-| **Equalizador** | **Roteamento** |
-| ![Equalizador](docs/screenshots/eq.png) | ![Roteamento](docs/screenshots/routing.png) |
+| **Mic** | **Equalizador** |
+| ![Mic](docs/screenshots/mic.png) | ![Equalizador](docs/screenshots/eq.png) |
+| **Roteamento** | |
+| ![Roteamento](docs/screenshots/routing.png) | |
 
 Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos:
-supressão de ruído no mic, surround virtual,
-modo streamer, perfis automáticos.
+surround virtual, modo streamer, perfis automáticos.
 
 ## Instalação
 Precisa de Rust, GTK 4 e libadwaita, PipeWire com `pipewire-pulse` (para o `pactl`),
@@ -62,10 +68,13 @@ sintonia volume chat 80
 sintonia route firefox media  # manda o Firefox para o canal Media daqui em diante
 sintonia ceq game preset "Footsteps (FPS)"   # EQ do canal; também: show, presets, band, import, export
 sintonia move 396 chat        # move um stream que está tocando agora
+sintonia mic                  # Sintonia Mic: mostra; também on/off, noise, keyboard, agc, high-pass, gain
+sintonia ceq mic preset "Voice clarity"      # o mic tem o seu próprio EQ
 sintonia --help
 ```
 
-No seu app de voz (Discord, TeamSpeak…), escolha **Sintonia Chat** como saída.
+No seu app de voz (Discord, TeamSpeak…), escolha **Sintonia Chat** como saída e
+**Sintonia Mic** (ou Padrão) como entrada.
 As configurações ficam em `~/.config/sintonia/config.toml`.
 
 ## Como funciona
@@ -77,6 +86,14 @@ mudança no EQ (inclusive trocar de preset) vale na hora, sem interromper o que
 está tocando. A roda ajusta o volume da saída de cada cadeia, então
 os volumes de canal que você define no mixer do desktop não são alterados.
 Quando o daemon para, os canais somem e a sua saída padrão anterior volta.
+
+O Sintonia Mic são dois processos do PipeWire. O primeiro roda a redução de
+ruído do WebRTC no mic do headset (o módulo echo-cancel, sem usar o caminho de
+eco do alto-falante); o segundo aplica o ganho e o EQ do mic e cria a fonte
+"Sintonia Mic". Mudar uma opção do WebRTC reinicia só o primeiro, então os apps
+não perdem o mic. Ainda não há noise gate: o gate embutido do PipeWire 1.6
+nunca mede o sinal (a entrada Level fica presa em 0), e a redução de ruído já
+silencia o ambiente entre as palavras.
 
 ## Créditos
 O preset de correção do Nova 7 vem do [AutoEq](https://github.com/jaakkopasanen/AutoEq)

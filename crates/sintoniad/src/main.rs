@@ -23,12 +23,18 @@ struct Shared {
     device: Option<String>,
     status: Option<Status>,
     audio_error: Option<String>,
+    mic_error: Option<String>,
 }
 
 type SharedRef = Arc<Mutex<Shared>>;
 
 /// The running virtual channels, shared by the audio loop and IPC requests.
 static MIXER: Mutex<Option<audio::Mixer>> = Mutex::new(None);
+/// "Sintonia Mic", when running. Lock order: never lock `Shared` first and
+/// then MIC; the other way round is fine.
+static MIC: Mutex<Option<audio::MicChain>> = Mutex::new(None);
+/// Default input to restore when Sintonia Mic stops.
+static PREVIOUS_SOURCE: Mutex<Option<String>> = Mutex::new(None);
 
 enum DevMsg {
     Report(Report),
@@ -303,6 +309,7 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
             }
         }
         drop(mixer);
+        mic_tick(shared);
         for _ in 0..20 {
             if !running.load(Ordering::SeqCst) {
                 break;
@@ -312,6 +319,76 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
     }
     MIXER.lock().unwrap().take();
     restore_default(&mut previous_default);
+    if MIC.lock().unwrap().take().is_some() {
+        restore_default_source();
+    }
+}
+
+/// Start, check or stop "Sintonia Mic" to match the settings.
+fn mic_tick(shared: &SharedRef) {
+    let (settings, eq, make_default) = {
+        let g = shared.lock().unwrap();
+        (g.config.mic, g.config.mic_eq.clone(), g.config.make_default)
+    };
+    let mut mic = MIC.lock().unwrap();
+    if !settings.enabled {
+        if mic.take().is_some() {
+            log("Sintonia Mic stopped");
+            restore_default_source();
+        }
+        shared.lock().unwrap().mic_error = None;
+        return;
+    }
+    let source = audio::find_headset_source().ok().flatten();
+    if let (Some(m), Some(src)) = (&mut *mic, &source)
+        && &m.source == src
+        && m.healthy()
+    {
+        return;
+    }
+    if mic.take().is_some() {
+        log("Sintonia Mic stopped (restarting)");
+    }
+    let result = match &source {
+        None => Err(anyhow::anyhow!("headset microphone not found in PipeWire")),
+        Some(src) => audio::MicChain::start(src, &settings, &eq),
+    };
+    let error = match result {
+        Ok(m) => {
+            *mic = Some(m);
+            log(format!("Sintonia Mic up on {}", source.unwrap_or_default()));
+            if make_default {
+                let current = audio::default_source().unwrap_or_default();
+                let mut prev = PREVIOUS_SOURCE.lock().unwrap();
+                if !current.starts_with("sintonia_") && prev.is_none() {
+                    *prev = Some(current);
+                }
+                if let Err(e) = audio::set_default_source(sintonia_ipc::mic::MIC_SOURCE) {
+                    log(format!("cannot make Sintonia Mic the default input: {e:#}"));
+                }
+            }
+            None
+        }
+        Err(e) => {
+            restore_default_source();
+            Some(format!("{e:#}"))
+        }
+    };
+    let mut g = shared.lock().unwrap();
+    if let Some(msg) = &error
+        && g.mic_error.as_ref() != Some(msg)
+    {
+        log(msg);
+    }
+    g.mic_error = error;
+}
+
+fn restore_default_source() {
+    if let Some(name) = PREVIOUS_SOURCE.lock().unwrap().take()
+        && audio::set_default_source(&name).is_ok()
+    {
+        log(format!("default input restored to {name}"));
+    }
 }
 
 fn set_audio_error(shared: &SharedRef, msg: String) {
@@ -490,11 +567,55 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             g.config.save()?;
             Response::Ok
         }
+        Request::SetMic { mic } => {
+            let mic = mic.clamped();
+            let eq = {
+                let mut g = shared.lock().unwrap();
+                g.config.mic = mic;
+                g.config.save()?;
+                g.config.mic_eq.clone()
+            };
+            apply_mic(shared, &mic, &eq)?;
+            Response::Ok
+        }
+        Request::SetMicEq { eq } => {
+            let eq = eq.normalized();
+            let mic = {
+                let mut g = shared.lock().unwrap();
+                g.config.mic_eq = eq.clone();
+                g.config.save()?;
+                g.config.mic
+            };
+            apply_mic(shared, &mic, &eq)?;
+            Response::Ok
+        }
         Request::MoveStream { index, channel } => {
             audio::move_stream(index, channel)?;
             Response::Ok
         }
     })
+}
+
+/// Apply saved mic settings now (starting or stopping it if needed).
+fn apply_mic(
+    shared: &SharedRef,
+    mic: &sintonia_ipc::MicSettings,
+    eq: &sintonia_ipc::ChannelEq,
+) -> Result<()> {
+    let running = {
+        let mut guard = MIC.lock().unwrap();
+        match guard.as_mut() {
+            Some(m) if mic.enabled => {
+                m.update(mic, eq)?;
+                true
+            }
+            _ => false,
+        }
+    };
+    if !running {
+        mic_tick(shared); // start or stop it
+    }
+    Ok(())
 }
 
 fn state(shared: &SharedRef) -> State {
@@ -514,6 +635,9 @@ fn state(shared: &SharedRef) -> State {
             .map(|r| (r.pattern.clone(), r.channel))
             .collect(),
         audio_error: g.audio_error.clone(),
+        mic: g.config.mic,
+        mic_eq: g.config.mic_eq.clone(),
+        mic_error: g.mic_error.clone(),
         eq: Channel::ALL
             .iter()
             .map(|c| (*c, g.config.eq.get(c).cloned().unwrap_or_default()))
@@ -527,6 +651,7 @@ fn state(shared: &SharedRef) -> State {
         ..Default::default()
     };
     drop(g);
+    state.mic_running = MIC.lock().unwrap().is_some();
     if state.audio_error.is_none() {
         for ch in Channel::ALL {
             if let Ok((volume, mute)) = audio::channel_volume(ch) {

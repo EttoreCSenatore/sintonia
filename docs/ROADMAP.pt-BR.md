@@ -26,7 +26,7 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 - ✅ Serviço systemd de usuário, script de instalação
 
 ## S2 — App de desktop (v0.2)
-- ✅ Janela GTK4 / libadwaita: páginas Mixer, Headset, Equalizador, Roteamento (a página do Mic vem com o S4)
+- ✅ Janela GTK4 / libadwaita: páginas Mixer, Headset, Mic, Equalizador, Roteamento
 - ✅ Ícone na bandeja (StatusNotifierItem, funciona no KDE): bateria, ícone de bateria baixa, abrir/sair
 - ✅ Notificações: bateria baixa (15 %, 5 %), carga completa
 - 📋 Mudo rápido e leitura da roda no menu da bandeja; avisos de headset ligado/desligado
@@ -38,11 +38,14 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 - ✅ Curva de correção AutoEq para o Nova 7 (não existe no Sonar)
 - 📋 Arrastar os pontos na curva; presets por jogo trocam junto com os perfis do S6
 
-## S4 — Microfone ⏳
-- Supressão de ruído (RNNoise / DeepFilterNet) ≈ ClearCast AI do Sonar
-- Noise gate, compressor, normalização de volume (AGC), EQ do mic
-- Fonte virtual "Sintonia Mic"; teste de mic (gravar + ouvir)
-- Redução de ruído no áudio recebido do Chat (Sonar)
+## S4 — Microfone (v0.4)
+- ✅ Fonte virtual "Sintonia Mic", definida como entrada padrão (a anterior volta quando para)
+- ✅ Redução de ruído do WebRTC ≈ ClearCast do Sonar, supressão de cliques de teclado, filtro de ronco, ganho automático (AGC)
+- ✅ Ganho de saída e EQ paramétrico de 10 bandas no mic (o mesmo editor e presets dos canais)
+- ✅ Página Mic com medidores ao vivo: mic cru do headset vs. o que os outros ouvem
+- 📋 Noise gate: o `noisegate` embutido do PipeWire 1.6 nunca mede o sinal (Level preso em 0); precisa de outro gate (plugin LV2 ou um PipeWire corrigido)
+- 📋 Compressor; remoção de ruído por IA mais forte (RNNoise / DeepFilterNet) quando instalada
+- 📋 Teste de mic (gravar + ouvir); redução de ruído no áudio recebido do Chat (Sonar)
 
 ## S5 — Espacial e streaming 📋
 - Surround virtual 7.1 no Game (convolução HRTF, arquivos SOFA) ≈ Spatial Audio do Sonar

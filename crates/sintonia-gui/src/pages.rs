@@ -1,4 +1,4 @@
-//! The four pages: Mixer, Headset, Equalizer, Routing.
+//! Pages: Mixer, Headset, Equalizer, Routing (Microphone is in mic.rs).
 //! Each builder returns the page and a closure that fills it from daemon state.
 
 use std::cell::{Cell, RefCell};

@@ -1,8 +1,8 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use sintonia_ipc::{
-    Band, CallAction, Channel, ChannelEq, EQ_PRESETS as PRESETS, FilterKind, Request, Response,
-    Setting, State, call, eq::builtin_presets,
+    Band, CallAction, Channel, ChannelEq, EQ_PRESETS as PRESETS, FilterKind, MicSettings, Request,
+    Response, Setting, State, call, eq::builtin_presets,
 };
 
 #[derive(Parser)]
@@ -54,12 +54,60 @@ enum Cmd {
     Unroute { pattern: String },
     /// Move a playing stream (index from `status`) to a channel now.
     Move { index: u32, channel: Ch },
-    /// Parametric EQ of a channel (runs in PipeWire, per channel).
+    /// Parametric EQ of a channel, or of the processed mic (runs in PipeWire).
     Ceq {
-        channel: Ch,
+        channel: EqTarget,
         #[command(subcommand)]
         action: Option<CeqAction>,
     },
+    /// Microphone processing ("Sintonia Mic"): show, or change a setting.
+    Mic {
+        #[command(subcommand)]
+        action: Option<MicAction>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MicAction {
+    /// Show the mic settings (default).
+    Show,
+    /// Provide "Sintonia Mic" and make it the default input.
+    On,
+    /// Stop it; apps go back to the plain headset mic.
+    Off,
+    /// Noise reduction (fans, traffic, hum).
+    Noise { state: OnOff },
+    /// Keyboard and mouse click suppression.
+    Keyboard { state: OnOff },
+    /// Automatic gain: keep your voice at a steady level.
+    Agc { state: OnOff },
+    /// Cut low rumble.
+    HighPass { state: OnOff },
+    /// Output gain in dB (-12..24).
+    #[command(allow_negative_numbers = true)]
+    Gain { db: f32 },
+}
+
+/// A channel, or the mic.
+#[derive(Clone, Copy, ValueEnum)]
+enum EqTarget {
+    Game,
+    Chat,
+    Media,
+    Aux,
+    Mic,
+}
+
+impl EqTarget {
+    fn channel(self) -> Option<Channel> {
+        match self {
+            EqTarget::Game => Some(Channel::Game),
+            EqTarget::Chat => Some(Channel::Chat),
+            EqTarget::Media => Some(Channel::Media),
+            EqTarget::Aux => Some(Channel::Aux),
+            EqTarget::Mic => None,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -182,7 +230,6 @@ fn main() {
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
-    let on = |s: OnOff| matches!(s, OnOff::On);
     let request = match cli.cmd.unwrap_or(Cmd::Status) {
         Cmd::Status => Request::GetState,
         Cmd::Probe => return probe(cli.json),
@@ -216,8 +263,9 @@ fn run() -> Result<()> {
             channel: channel.into(),
         },
         Cmd::Ceq { channel, action } => {
-            return ceq(channel.into(), action.unwrap_or(CeqAction::Show));
+            return ceq(channel.channel(), action.unwrap_or(CeqAction::Show));
         }
+        Cmd::Mic { action } => return mic(action.unwrap_or(MicAction::Show)),
     };
     match call(&request)? {
         Response::Ok => Ok(()),
@@ -231,6 +279,10 @@ fn run() -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn on(s: OnOff) -> bool {
+    matches!(s, OnOff::On)
 }
 
 fn set(setting: Setting) -> Request {
@@ -313,6 +365,8 @@ fn print_state(st: &State) {
             println!("  #{:<5} {:<28} -> {ch}", s.index, s.app);
         }
     }
+    println!();
+    print_mic(st);
     if !st.settings.is_empty() {
         println!("\nSaved headset settings");
         for s in &st.settings {
@@ -329,14 +383,19 @@ fn get_state() -> Result<State> {
     }
 }
 
-fn ceq(channel: Channel, action: CeqAction) -> Result<()> {
+/// `channel` None is the mic.
+fn ceq(channel: Option<Channel>, action: CeqAction) -> Result<()> {
     let state = get_state()?;
-    let mut eq = state
-        .eq
-        .iter()
-        .find(|(c, _)| *c == channel)
-        .map(|(_, e)| e.clone())
-        .unwrap_or_default();
+    let mut eq = match channel {
+        Some(ch) => state
+            .eq
+            .iter()
+            .find(|(c, _)| *c == ch)
+            .map(|(_, e)| e.clone())
+            .unwrap_or_default(),
+        None => state.mic_eq.clone(),
+    };
+    let title = channel.map_or("Mic", |c| c.title());
     let band = |n: usize| -> Result<usize> {
         if (1..=sintonia_ipc::eq::BAND_COUNT).contains(&n) {
             Ok(n - 1)
@@ -346,7 +405,7 @@ fn ceq(channel: Channel, action: CeqAction) -> Result<()> {
     };
     match action {
         CeqAction::Show => {
-            print_eq(channel, &eq);
+            print_eq(title, &eq);
             return Ok(());
         }
         CeqAction::Export => {
@@ -398,7 +457,53 @@ fn ceq(channel: Channel, action: CeqAction) -> Result<()> {
         CeqAction::BandOff { n } => eq.bands[band(n)?].enabled = false,
         CeqAction::Preamp { db } => eq.preamp = db,
     }
-    send(Request::SetEq { channel, eq })
+    send(match channel {
+        Some(channel) => Request::SetEq { channel, eq },
+        None => Request::SetMicEq { eq },
+    })
+}
+
+fn mic(action: MicAction) -> Result<()> {
+    let state = get_state()?;
+    let mut m = state.mic;
+    match action {
+        MicAction::Show => {
+            print_mic(&state);
+            return Ok(());
+        }
+        MicAction::On => m.enabled = true,
+        MicAction::Off => m.enabled = false,
+        MicAction::Noise { state } => m.noise_suppression = on(state),
+        MicAction::Keyboard { state } => m.keyboard_suppression = on(state),
+        MicAction::Agc { state } => m.auto_gain = on(state),
+        MicAction::HighPass { state } => m.high_pass = on(state),
+        MicAction::Gain { db } => m.gain_db = db,
+    }
+    send(Request::SetMic { mic: m })
+}
+
+fn print_mic(st: &State) {
+    let m: &MicSettings = &st.mic;
+    let yn = |b: bool| if b { "on" } else { "off" };
+    let running = match (&st.mic_error, st.mic_running, m.enabled) {
+        (_, _, false) => "off".to_owned(),
+        (_, true, _) => "on (Sintonia Mic is the default input)".to_owned(),
+        (Some(e), false, _) => format!("not running: {e}"),
+        (None, false, _) => "starting".to_owned(),
+    };
+    println!("Mic:      {running}");
+    println!(
+        "  noise reduction {}, keyboard clicks {}, auto gain {}, high-pass {}",
+        yn(m.noise_suppression),
+        yn(m.keyboard_suppression),
+        yn(m.auto_gain),
+        yn(m.high_pass)
+    );
+    println!(
+        "  gain {:+.1} dB, EQ {}",
+        m.gain_db,
+        yn(st.mic_eq.enabled && !st.mic_eq.is_flat())
+    );
 }
 
 fn send(req: Request) -> Result<()> {
@@ -408,10 +513,10 @@ fn send(req: Request) -> Result<()> {
     }
 }
 
-fn print_eq(channel: Channel, eq: &ChannelEq) {
+fn print_eq(title: &str, eq: &ChannelEq) {
     println!(
         "{} EQ: {}  preamp {:+.1} dB",
-        channel.title(),
+        title,
         if eq.enabled { "on" } else { "off" },
         eq.preamp
     );

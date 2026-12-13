@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use sintonia_ipc::{Channel, ChannelEq, Setting};
+use sintonia_ipc::{Channel, ChannelEq, MicSettings, Setting};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -21,6 +21,9 @@ pub struct Config {
     pub eq: BTreeMap<Channel, ChannelEq>,
     /// User EQ presets.
     pub eq_presets: Vec<NamedEq>,
+    /// Microphone processing ("Sintonia Mic").
+    pub mic: MicSettings,
+    pub mic_eq: ChannelEq,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -47,6 +50,8 @@ impl Default for Config {
             settings: Vec::new(),
             eq: BTreeMap::new(),
             eq_presets: Vec::new(),
+            mic: MicSettings::default(),
+            mic_eq: ChannelEq::default(),
             routes: vec![
                 route("discord", Channel::Chat),
                 route("vesktop", Channel::Chat),

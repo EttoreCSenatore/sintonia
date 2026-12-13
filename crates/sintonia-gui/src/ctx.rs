@@ -12,9 +12,14 @@ pub struct Ctx {
     /// handlers must not send requests back.
     pub updating: Cell<bool>,
     pub refresh: RefCell<Option<Rc<dyn Fn()>>>,
+    /// Show the Equalizer page with the mic EQ selected.
+    pub open_mic_eq: RefCell<Option<Rc<dyn Fn()>>>,
+    /// Select an EQ target ("game", ..., "mic") in the EQ editor.
+    pub select_eq: RefCell<Option<SelectFn>>,
 }
 
 pub type CtxRef = Rc<Ctx>;
+pub type SelectFn = Rc<dyn Fn(&str)>;
 
 impl Ctx {
     pub fn new(toasts: adw::ToastOverlay) -> CtxRef {
@@ -22,6 +27,8 @@ impl Ctx {
             toasts,
             updating: Cell::new(false),
             refresh: RefCell::new(None),
+            open_mic_eq: RefCell::new(None),
+            select_eq: RefCell::new(None),
         })
     }
 

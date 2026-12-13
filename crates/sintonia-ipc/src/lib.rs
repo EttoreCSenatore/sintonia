@@ -2,12 +2,14 @@
 //! One request per line, one response per line.
 
 pub mod eq;
+pub mod mic;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 pub use eq::{Band, ChannelEq, FilterKind};
+pub use mic::MicSettings;
 use serde::{Deserialize, Serialize};
 pub use sintonia_device::{CallAction, Setting, Status};
 
@@ -92,6 +94,14 @@ pub enum Request {
     DeleteEqPreset {
         name: String,
     },
+    /// Microphone processing ("Sintonia Mic").
+    SetMic {
+        mic: MicSettings,
+    },
+    /// Parametric EQ on the processed microphone.
+    SetMicEq {
+        eq: ChannelEq,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -123,10 +133,17 @@ pub struct State {
     pub eq_presets: Vec<(String, ChannelEq)>,
     /// Set when the audio side could not start (e.g. headset sink missing).
     pub audio_error: Option<String>,
+    pub mic: MicSettings,
+    pub mic_eq: ChannelEq,
+    /// True while "Sintonia Mic" is running.
+    pub mic_running: bool,
+    /// Why the mic chain is not running, when it should be.
+    pub mic_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // one reply per request: size is irrelevant
 pub enum Response {
     Ok,
     State(State),

@@ -5,6 +5,7 @@
 
 mod channel_eq;
 mod ctx;
+mod mic;
 mod pages;
 mod tray;
 
@@ -64,12 +65,19 @@ fn build(app: &adw::Application, show: bool) {
     let (headset, u2) = pages::headset(&ctx);
     let (eq, u3) = pages::equalizer(&ctx);
     let (routing, u4) = pages::routing(&ctx);
+    let (mic_page, u5) = mic::page(&ctx);
     stack.add_titled_with_icon(&mixer, Some("mixer"), "Mixer", "audio-volume-high-symbolic");
     stack.add_titled_with_icon(
         &headset,
         Some("headset"),
         "Headset",
         "audio-headset-symbolic",
+    );
+    stack.add_titled_with_icon(
+        &mic_page,
+        Some("mic"),
+        "Mic",
+        "audio-input-microphone-symbolic",
     );
     stack.add_titled_with_icon(&eq, Some("eq"), "Equalizer", "sintonia-equalizer-symbolic");
     stack.add_titled_with_icon(
@@ -78,8 +86,17 @@ fn build(app: &adw::Application, show: bool) {
         "Routing",
         "sintonia-routing-symbolic",
     );
-    let updaters: Rc<Vec<pages::Updater>> = Rc::new(vec![u1, u2, u3, u4]);
-    // Open on a given page: mixer, headset, eq, routing (handy for screenshots).
+    let updaters: Rc<Vec<pages::Updater>> = Rc::new(vec![u1, u2, u5, u3, u4]);
+    {
+        let (stack, ctx2) = (stack.clone(), ctx.clone());
+        *ctx.open_mic_eq.borrow_mut() = Some(Rc::new(move || {
+            stack.set_visible_child_name("eq");
+            if let Some(select) = ctx2.select_eq.borrow().clone() {
+                select("mic");
+            }
+        }));
+    }
+    // Open on a given page: mixer, headset, mic, eq, routing (for screenshots).
     if let Ok(page) = std::env::var("SINTONIA_PAGE") {
         stack.set_visible_child_name(&page);
     }

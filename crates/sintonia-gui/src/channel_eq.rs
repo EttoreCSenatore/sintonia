@@ -1,5 +1,6 @@
-//! Sonar-style parametric EQ editor, one EQ per channel, with a live
-//! frequency-response curve. Values are sent (debounced) as you edit.
+//! Sonar-style parametric EQ editor, one EQ per channel and one for the
+//! mic, with a live frequency-response curve. Values are sent (debounced)
+//! as you edit.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -25,8 +26,44 @@ struct BandRow {
     q: gtk::SpinButton,
 }
 
-const INTRO: &str =
-    "A parametric EQ for each channel, like Sonar’s. Runs on your computer and changes live.";
+const INTRO: &str = "A parametric EQ for each channel and for your mic, like Sonar’s. Runs on your computer and changes live.";
+
+/// What the editor edits: a channel, or Sintonia Mic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    Ch(Channel),
+    Mic,
+}
+
+impl Target {
+    const ALL: [Target; 5] = [
+        Target::Ch(Channel::Game),
+        Target::Ch(Channel::Chat),
+        Target::Ch(Channel::Media),
+        Target::Ch(Channel::Aux),
+        Target::Mic,
+    ];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Target::Ch(c) => c.as_str(),
+            Target::Mic => "mic",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Target::Ch(c) => c.title(),
+            Target::Mic => "Mic",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Target> {
+        Target::ALL
+            .into_iter()
+            .find(|t| t.as_str() == s.to_ascii_lowercase())
+    }
+}
 
 struct Editor {
     ctx: CtxRef,
@@ -36,7 +73,7 @@ struct Editor {
     user_picked: Cell<bool>,
     /// The picker is being changed by code, not by the user.
     auto_switching: Cell<bool>,
-    channel: Cell<Channel>,
+    channel: Cell<Target>,
     eq: RefCell<ChannelEq>,
     /// Filling widgets from code: their handlers must not react.
     filling: Cell<bool>,
@@ -166,9 +203,10 @@ impl Editor {
         let me = self.clone();
         glib::timeout_add_local_once(delay, move || {
             if me.generation.get() == id {
-                me.ctx.send(Request::SetEq {
-                    channel: me.channel.get(),
-                    eq: me.eq.borrow().clone(),
+                let eq = me.eq.borrow().clone();
+                me.ctx.send(match me.channel.get() {
+                    Target::Ch(channel) => Request::SetEq { channel, eq },
+                    Target::Mic => Request::SetMicEq { eq },
                 });
             }
         });
@@ -189,8 +227,8 @@ impl Editor {
                 .map(|s| s.app.as_str())
                 .collect()
         };
-        let current = self.channel.get();
         if !self.user_picked.get()
+            && let Target::Ch(current) = self.channel.get()
             && apps_on(current).is_empty()
             && let Some(ch) = Channel::ALL.into_iter().find(|c| !apps_on(*c).is_empty())
         {
@@ -198,7 +236,19 @@ impl Editor {
             self.picker.set_active_name(Some(ch.as_str()));
             self.auto_switching.set(false);
         }
-        let current = self.channel.get();
+        let current = match self.channel.get() {
+            Target::Ch(c) => c,
+            Target::Mic => {
+                let status = if st.mic_running {
+                    "Editing the mic EQ: it changes what others hear from Sintonia Mic."
+                } else {
+                    "Editing the mic EQ. Sintonia Mic is off (see the Microphone page), so it has no effect yet."
+                };
+                self.group
+                    .set_description(Some(&format!("{INTRO}\n{status}")));
+                return;
+            }
+        };
         for ch in Channel::ALL {
             if let Some(t) = self.picker.toggle_by_name(ch.as_str()) {
                 let busy = !apps_on(ch).is_empty();
@@ -250,8 +300,12 @@ impl Editor {
         if self.touched.get().is_some_and(|t| t.elapsed() < GRACE) {
             return;
         }
-        let Some((_, eq)) = st.eq.iter().find(|(c, _)| *c == self.channel.get()) else {
-            return;
+        let eq = match self.channel.get() {
+            Target::Ch(ch) => match st.eq.iter().find(|(c, _)| *c == ch) {
+                Some((_, eq)) => eq,
+                None => return,
+            },
+            Target::Mic => &st.mic_eq,
         };
         if *eq != *self.eq.borrow() {
             *self.eq.borrow_mut() = eq.clone();
@@ -334,15 +388,18 @@ impl Editor {
 
 /// Add the channel EQ groups to `page`; returns its updater.
 pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
+    // Title, status and target picker; the EQ rows go in `main` below.
+    // (Non-row widgets always go below a group's list, hence two groups.)
+    let head = adw::PreferencesGroup::new();
+    head.set_title("Parametric equalizer");
+    head.set_description(Some(INTRO));
     let main = adw::PreferencesGroup::new();
-    main.set_title("Channel equalizer");
-    main.set_description(Some(INTRO));
     let picker = adw::ToggleGroup::new();
-    for ch in Channel::ALL {
+    for t in Target::ALL {
         picker.add(
             adw::Toggle::builder()
-                .label(ch.title())
-                .name(ch.as_str())
+                .label(t.title())
+                .name(t.as_str())
                 .build(),
         );
     }
@@ -350,10 +407,11 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
     // For screenshots: open on another channel.
     let first = std::env::var("SINTONIA_EQ_CHANNEL")
         .ok()
-        .and_then(|c| Channel::parse(&c))
-        .unwrap_or(Channel::Game);
-    picker.set_valign(gtk::Align::Center);
-    main.set_header_suffix(Some(&picker));
+        .and_then(|c| Target::parse(&c))
+        .unwrap_or(Target::Ch(Channel::Game));
+    picker.set_halign(gtk::Align::Center);
+    head.add(&picker);
+    page.add(&head);
 
     let enabled = adw::SwitchRow::new();
     enabled.set_title("Equalizer on");
@@ -434,7 +492,7 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
 
     let ed = Rc::new(Editor {
         ctx: ctx.clone(),
-        group: main.clone(),
+        group: head.clone(),
         picker: picker.clone(),
         user_picked: Cell::new(std::env::var_os("SINTONIA_EQ_CHANNEL").is_some()),
         auto_switching: Cell::new(false),
@@ -507,7 +565,7 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
         let weak = Rc::downgrade(&ed);
         picker.connect_active_name_notify(move |g| {
             let Some(ed) = weak.upgrade() else { return };
-            if let Some(ch) = g.active_name().and_then(|n| Channel::parse(&n)) {
+            if let Some(ch) = g.active_name().and_then(|n| Target::parse(&n)) {
                 if !ed.auto_switching.get() {
                     ed.user_picked.set(true);
                 }
@@ -539,7 +597,7 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
                 .build();
             let dialog = adw::AlertDialog::new(
                 Some("Save preset"),
-                Some("Saved presets are available on every channel."),
+                Some("Saved presets are available on every channel and the mic."),
             );
             dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
             dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -603,5 +661,11 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
         });
     }
 
+    {
+        let picker = picker.clone();
+        *ctx.select_eq.borrow_mut() = Some(Rc::new(move |name: &str| {
+            picker.set_active_name(Some(name));
+        }));
+    }
     Box::new(move |st: &State| ed.update(st))
 }
