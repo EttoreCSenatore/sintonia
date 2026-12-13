@@ -1,0 +1,138 @@
+//! JSON-lines protocol over a Unix socket in $XDG_RUNTIME_DIR.
+//! One request per line, one response per line.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+pub use sintonia_device::{CallAction, Setting, Status};
+
+/// Virtual output channels, like Sonar's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel {
+    Game,
+    Chat,
+    Media,
+    Aux,
+}
+
+impl Channel {
+    pub const ALL: [Channel; 4] = [Channel::Game, Channel::Chat, Channel::Media, Channel::Aux];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Channel::Game => "game",
+            Channel::Chat => "chat",
+            Channel::Media => "media",
+            Channel::Aux => "aux",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Channel::Game => "Game",
+            Channel::Chat => "Chat",
+            Channel::Media => "Media",
+            Channel::Aux => "Aux",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Channel> {
+        Channel::ALL
+            .into_iter()
+            .find(|c| c.as_str() == s.to_ascii_lowercase())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Request {
+    GetState,
+    /// Change a headset setting; it is saved and re-applied on reconnect.
+    Set {
+        setting: Setting,
+    },
+    /// Channel volume 0..=150 percent (before the ChatMix wheel is applied).
+    SetVolume {
+        channel: Channel,
+        volume: u8,
+    },
+    SetMute {
+        channel: Channel,
+        mute: bool,
+    },
+    /// Send apps whose name or binary contains `pattern` to `channel`.
+    AddRoute {
+        pattern: String,
+        channel: Channel,
+    },
+    RemoveRoute {
+        pattern: String,
+    },
+    /// Move one running stream now (index from `pactl list sink-inputs`).
+    MoveStream {
+        index: u32,
+        channel: Channel,
+    },
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChannelState {
+    pub volume: u8,
+    pub mute: bool,
+    /// Volume after the ChatMix wheel, 0..=100 percent of `volume`.
+    pub wheel: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Stream {
+    pub index: u32,
+    pub app: String,
+    pub channel: Option<Channel>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct State {
+    pub device: Option<String>,
+    pub status: Option<Status>,
+    pub settings: Vec<Setting>,
+    pub channels: Vec<(Channel, ChannelState)>,
+    pub routes: Vec<(String, Channel)>,
+    pub streams: Vec<Stream>,
+    /// Set when the audio side could not start (e.g. headset sink missing).
+    pub audio_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Response {
+    Ok,
+    State(State),
+    Error { message: String },
+}
+
+pub fn socket_path() -> PathBuf {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    dir.join("sintonia.sock")
+}
+
+/// Send one request to the daemon and wait for the reply.
+pub fn call(request: &Request) -> anyhow::Result<Response> {
+    let path = socket_path();
+    let mut stream = UnixStream::connect(&path).map_err(|e| {
+        anyhow::anyhow!(
+            "cannot reach sintoniad at {}: {e} (is the daemon running?)",
+            path.display()
+        )
+    })?;
+    let mut line = serde_json::to_string(request)?;
+    line.push('\n');
+    stream.write_all(line.as_bytes())?;
+    let mut reply = String::new();
+    BufReader::new(stream).read_line(&mut reply)?;
+    Ok(serde_json::from_str(&reply)?)
+}

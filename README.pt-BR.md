@@ -1,0 +1,59 @@
+# Sintonia
+
+[English](README.md)
+
+App de controle para Linux do headset sem fio **SteelSeries Arctis Nova 7**,
+que não tem software oficial para Linux. O Sintonia quer fazer o que o
+SteelSeries GG e o Sonar fazem no Windows, e mais. Escrito em Rust, licença AGPL-3.0.
+
+## O que já funciona (v0.1)
+- Nível de bateria, se está carregando, headset ligado/desligado
+- Configurações do headset: sidetone, volume do mic, LED do mic, limitador de
+  volume, desligamento automático, opções de Bluetooth, EQ de 10 bandas no
+  headset com presets. Elas ficam salvas e são reaplicadas sempre que o headset liga.
+- Saídas virtuais estilo Sonar **Game, Chat, Media, Aux**, com volume e mudo por
+  canal e roteamento automático por app (Discord → Chat, Spotify → Media, …)
+- A **roda ChatMix** equilibra Game e Chat (em teste, veja o roteiro)
+
+Veja [docs/ROADMAP.pt-BR.md](docs/ROADMAP.pt-BR.md) para os próximos passos: app de
+desktop e bandeja, EQ paramétrico, supressão de ruído no mic, surround virtual,
+modo streamer, perfis automáticos.
+
+## Instalação
+Precisa de Rust, PipeWire com `pipewire-pulse` (para o `pactl`) e `pw-loopback`.
+
+```bash
+./dist/install.sh
+```
+
+O script compila o Sintonia, instala em `~/.local/bin`, adiciona uma regra udev
+(pede sudo uma vez) que dá acesso ao headset para o usuário logado, e inicia o
+serviço de usuário `sintoniad`.
+
+## Uso
+```bash
+sintonia                      # status: bateria, roda, canais, streams
+sintonia sidetone medium
+sintonia eq bass              # ou 10 ganhos em dB: sintonia eq 3 2 0 0 0 0 0 1 2 3
+sintonia volume chat 80
+sintonia route firefox media  # manda o Firefox para o canal Media daqui em diante
+sintonia move 396 chat        # move um stream que está tocando agora
+sintonia --help
+```
+
+No seu app de voz (Discord, TeamSpeak…), escolha **Sintonia Chat** como saída.
+As configurações ficam em `~/.config/sintonia/config.toml`.
+
+## Como funciona
+O `sintoniad` conversa com o headset via hidraw ([protocolo](docs/PROTOCOL.pt-BR.md))
+e cria um loopback do PipeWire por canal: os apps tocam no sink virtual e o
+loopback toca no headset. A roda ajusta o volume da saída de cada loopback, então
+os volumes de canal que você define no mixer do desktop não são alterados.
+Quando o daemon para, os canais somem e a sua saída padrão anterior volta.
+
+## Headsets suportados
+Arctis Nova 7, 7X, 7x v2, Nova 7 Wireless Gen 2, edições Diablo IV e WoW
+(IDs USB em `dist/70-sintonia.rules`). Testado no Nova 7 `1038:22a1`.
+
+## Licença
+AGPL-3.0-or-later. Sem vínculo com a SteelSeries.

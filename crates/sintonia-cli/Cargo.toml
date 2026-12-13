@@ -1,0 +1,17 @@
+[package]
+name = "sintonia-cli"
+description = "Command-line control for Sintonia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sintonia"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+sintonia-device.workspace = true
+sintonia-ipc.workspace = true

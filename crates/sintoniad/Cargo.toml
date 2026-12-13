@@ -1,0 +1,16 @@
+[package]
+name = "sintoniad"
+description = "Sintonia daemon: headset control, virtual channels and ChatMix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+ctrlc.workspace = true
+sintonia-device.workspace = true
+sintonia-ipc.workspace = true
+sintonia-audio.workspace = true

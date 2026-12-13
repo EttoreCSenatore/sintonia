@@ -1,0 +1,12 @@
+[package]
+name = "sintonia-audio"
+description = "PipeWire virtual channels (Game/Chat/Media/Aux) for Sintonia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sintonia-ipc.workspace = true

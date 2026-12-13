@@ -1,0 +1,56 @@
+# Roteiro
+
+[English](ROADMAP.md)
+
+Objetivo: tudo o que o SteelSeries GG + Sonar fazem pelo Arctis Nova 7 no
+Windows, mais boas ideias de outros apps de headset (EasyEffects, G Hub,
+Synapse, HeadsetControl, OMEN Gaming Hub) que funcionam com este headset no Linux.
+
+Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · 📋 planejado
+
+## S0 — Base (v0.1)
+- ✅ Encontra o headset via hidraw (12 IDs de Nova 7), sem root (udev `uaccess`)
+- ✅ Bateria %, carregando, headset ligado/desligado
+- 🔬 Sidetone, volume do mic, brilho do LED do mic, limitador de volume, desligamento automático
+- 🔬 Bluetooth ao ligar, comportamento em chamadas Bluetooth
+- 🔬 EQ de 10 bandas no headset + presets (Flat, Bass, Focus, Smiley)
+- ✅ Configurações salvas e reaplicadas sempre que o headset liga
+- ✅ CLI `sintonia` (texto e `--json`)
+
+## S1 — Mixer estilo Sonar (v0.1)
+- ✅ Canais virtuais: Game, Chat, Media, Aux (PipeWire); Game vira a saída padrão
+- 🔬 Roda ChatMix equilibra Game ↔ Chat (leitura por consulta; falta conferir no headset)
+- ✅ Regras de roteamento por app (Discord → Chat, Spotify → Media, …) e mover streams ao vivo
+- ✅ Volume/mudo por canal, sincronizado com o mixer do desktop
+- ✅ Se recupera sozinho quando o dongle/PipeWire volta
+- ✅ Serviço systemd de usuário, script de instalação
+
+## S2 — App de desktop ⏳
+- Janela GTK4 / libadwaita: páginas Mixer, Headset, Equalizador, Mic, Roteamento
+- Ícone na bandeja (StatusNotifierItem, funciona no KDE): bateria, roda, mudo rápido
+- Notificações: bateria baixa, headset ligado/desligado, carga completa
+
+## S3 — EQ do Sonar 📋
+- EQ paramétrico por canal (até 10 bandas: pico, shelves, passa-altas/baixas, Q) via filter-chain do PipeWire, ao vivo
+- Biblioteca de presets por canal, importar/exportar; presets de jogos como no Sonar
+- Curva de correção AutoEQ para o Nova 7 (de outros apps, não existe no Sonar)
+
+## S4 — Microfone 📋
+- Supressão de ruído (RNNoise / DeepFilterNet) ≈ ClearCast AI do Sonar
+- Noise gate, compressor, normalização de volume (AGC), EQ do mic
+- Fonte virtual "Sintonia Mic"; teste de mic (gravar + ouvir)
+- Redução de ruído no áudio recebido do Chat (Sonar)
+
+## S5 — Espacial e streaming 📋
+- Surround virtual 7.1 no Game (convolução HRTF, arquivos SOFA) ≈ Spatial Audio do Sonar
+- Modo streamer: mixes separados de Monitor e Stream, com volumes próprios (para o OBS)
+
+## S6 — Além do Sonar 📋
+- Perfis que trocam sozinhos conforme o jogo/app aberto (G Hub, Synapse)
+- Auto-ducking: abaixa o Game quando alguém fala no Chat (como a atenuação do Discord)
+- Remapear a roda (ex.: Game ↔ Media, ou retorno do mic)
+- Atalhos globais, modo noturno (compressor de loudness), crossfeed, reforço de graves
+- Medidores de nível, histórico de bateria, API D-Bus, widget do KDE Plasma
+
+## S7 — Lançamento 📋
+- Pacote AUR, binários de release, capturas de tela, CI

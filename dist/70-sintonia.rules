@@ -1,0 +1,3 @@
+# Sintonia: let the logged-in user talk to SteelSeries Arctis Nova 7 headsets.
+# uaccess grants access only to the user at the active seat.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", ATTRS{idProduct}=="2202|22a1|227e|2206|2258|229e|22ad|223a|22a9|227a|22a4|22a5", TAG+="uaccess"

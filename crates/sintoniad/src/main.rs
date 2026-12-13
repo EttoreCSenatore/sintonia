@@ -1,0 +1,436 @@
+//! sintoniad: keeps the headset configured, runs the Game/Chat/Media/Aux
+//! virtual channels, follows the ChatMix wheel and routes apps.
+
+mod config;
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use config::{Config, Route};
+use sintonia_audio as audio;
+use sintonia_device::{Headset, Report, Setting, Status};
+use sintonia_ipc::{Channel, ChannelState, Request, Response, State};
+
+#[derive(Default)]
+struct Shared {
+    config: Config,
+    device: Option<String>,
+    status: Option<Status>,
+    audio_error: Option<String>,
+}
+
+type SharedRef = Arc<Mutex<Shared>>;
+
+enum DevMsg {
+    Report(Report),
+    ReaderGone,
+    Apply(Setting),
+}
+
+fn log(msg: impl AsRef<str>) {
+    eprintln!("sintoniad: {}", msg.as_ref());
+}
+
+fn main() -> Result<()> {
+    let config = Config::load()?;
+    let shared: SharedRef = Arc::new(Mutex::new(Shared {
+        config,
+        ..Default::default()
+    }));
+    let running = Arc::new(AtomicBool::new(true));
+    {
+        let running = running.clone();
+        ctrlc::set_handler(move || running.store(false, Ordering::SeqCst))?;
+    }
+
+    let (dev_tx, dev_rx) = mpsc::channel::<DevMsg>();
+    {
+        let (shared, tx) = (shared.clone(), dev_tx.clone());
+        thread::spawn(move || device_loop(shared, tx, dev_rx));
+    }
+    {
+        let (shared, tx) = (shared.clone(), dev_tx.clone());
+        thread::spawn(move || {
+            if let Err(e) = ipc_server(shared, tx) {
+                log(format!("IPC server stopped: {e:#}"));
+            }
+        });
+    }
+
+    audio_loop(&shared, &running);
+    log("stopped");
+    Ok(())
+}
+
+// ---------------------------------------------------------------- device
+
+fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
+    let mut last_error = String::new();
+    loop {
+        let mut headset = match Headset::open_first() {
+            Ok(h) => h,
+            Err(e) => {
+                let msg = e.to_string();
+                if msg != last_error {
+                    log(&msg);
+                    last_error = msg;
+                }
+                {
+                    let mut s = shared.lock().unwrap();
+                    s.device = None;
+                    s.status = None;
+                }
+                drain_settings(&shared, &rx);
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+        };
+        last_error.clear();
+        log(format!(
+            "found {} at {}",
+            headset.info.model.name,
+            headset.info.hidraw.display()
+        ));
+        shared.lock().unwrap().device = Some(headset.info.model.name.to_owned());
+
+        match headset.reader() {
+            Ok(mut reader) => {
+                let tx = tx.clone();
+                thread::spawn(move || {
+                    loop {
+                        match reader.next_report() {
+                            Ok(r) => {
+                                if tx.send(DevMsg::Report(r)).is_err() {
+                                    return;
+                                }
+                            }
+                            Err(_) => {
+                                let _ = tx.send(DevMsg::ReaderGone);
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+            Err(e) => {
+                log(format!("cannot read headset: {e}"));
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+        }
+
+        run_device(&shared, &mut headset, &rx);
+        log("headset dongle disconnected");
+        let mut s = shared.lock().unwrap();
+        s.device = None;
+        s.status = None;
+    }
+}
+
+/// While no headset is present, settings still get saved for later.
+fn drain_settings(shared: &SharedRef, rx: &Receiver<DevMsg>) {
+    while let Ok(msg) = rx.try_recv() {
+        if let DevMsg::Apply(s) = msg {
+            remember(shared, s);
+        }
+    }
+}
+
+fn remember(shared: &SharedRef, s: Setting) {
+    let mut g = shared.lock().unwrap();
+    g.config.remember(s);
+    if let Err(e) = g.config.save() {
+        log(format!("cannot save config: {e:#}"));
+    }
+}
+
+fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) {
+    let poll = Duration::from_millis(shared.lock().unwrap().config.poll_ms.max(50));
+    let mut next_poll = Instant::now();
+    let mut was_connected = false;
+    let mut last_wheel: Option<(u8, u8)> = None;
+    loop {
+        if Instant::now() >= next_poll {
+            if headset.request_status().is_err() {
+                return;
+            }
+            next_poll = Instant::now() + poll;
+        }
+        let msg = match rx.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
+            Ok(m) => m,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        match msg {
+            DevMsg::ReaderGone => return,
+            DevMsg::Apply(setting) => {
+                if let Err(e) = headset.apply(&setting) {
+                    log(format!("cannot apply {setting:?}: {e}"));
+                }
+                remember(shared, setting);
+            }
+            DevMsg::Report(Report::Status(status)) => {
+                // Headset turned on (or first seen): restore its settings.
+                if status.connected && !was_connected {
+                    let settings = shared.lock().unwrap().config.settings.clone();
+                    for s in &settings {
+                        if let Err(e) = headset.apply(s) {
+                            log(format!("cannot restore {s:?}: {e}"));
+                        }
+                    }
+                    if !settings.is_empty() {
+                        log(format!("restored {} headset settings", settings.len()));
+                    }
+                }
+                was_connected = status.connected;
+                let wheel = (status.chatmix_game, status.chatmix_chat);
+                if last_wheel != Some(wheel) {
+                    last_wheel = Some(wheel);
+                    if let Err(e) = audio::set_wheel(&audio::wheel_levels(wheel.0, wheel.1)) {
+                        log(format!("cannot apply ChatMix: {e:#}"));
+                    }
+                }
+                shared.lock().unwrap().status = Some(status);
+            }
+            DevMsg::Report(Report::Other(_)) => {}
+        }
+    }
+}
+
+// ----------------------------------------------------------------- audio
+
+fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
+    let mut previous_default: Option<String> = None;
+    let mut mixer: Option<audio::Mixer> = None;
+    let mut watching = false;
+
+    while running.load(Ordering::SeqCst) {
+        let headset_sink = audio::find_headset_sink().ok().flatten();
+        let needs_restart = match (&mut mixer, &headset_sink) {
+            (Some(m), Some(sink)) => !m.healthy() || &m.headset_sink != sink,
+            (Some(_), None) => true,
+            (None, _) => true,
+        };
+        if needs_restart {
+            if mixer.take().is_some() {
+                log("virtual channels stopped (headset audio went away)");
+                restore_default(&mut previous_default);
+            }
+            match headset_sink {
+                Some(sink) => match start_audio(shared, &sink, &mut previous_default) {
+                    Ok(m) => {
+                        mixer = Some(m);
+                        shared.lock().unwrap().audio_error = None;
+                        if !watching {
+                            watching = start_router(shared).is_ok();
+                        }
+                    }
+                    Err(e) => set_audio_error(shared, format!("{e:#}")),
+                },
+                None => {
+                    set_audio_error(shared, "headset audio output not found in PipeWire".into())
+                }
+            }
+        }
+        for _ in 0..20 {
+            if !running.load(Ordering::SeqCst) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    drop(mixer);
+    restore_default(&mut previous_default);
+}
+
+fn set_audio_error(shared: &SharedRef, msg: String) {
+    let mut g = shared.lock().unwrap();
+    if g.audio_error.as_deref() != Some(&msg) {
+        log(&msg);
+    }
+    g.audio_error = Some(msg);
+}
+
+fn start_audio(
+    shared: &SharedRef,
+    sink: &str,
+    previous_default: &mut Option<String>,
+) -> Result<audio::Mixer> {
+    let mixer = audio::Mixer::start(sink)?;
+    log(format!("virtual channels up on {sink}"));
+    let (make_default, wheel) = {
+        let g = shared.lock().unwrap();
+        (
+            g.config.make_default,
+            g.status.map(|s| (s.chatmix_game, s.chatmix_chat)),
+        )
+    };
+    if make_default {
+        let current = audio::default_sink().unwrap_or_default();
+        if !current.starts_with("sintonia_") && previous_default.is_none() {
+            *previous_default = Some(current);
+        }
+        audio::set_default_sink(&audio::sink_name(Channel::Game))?;
+    }
+    if let Some((g, c)) = wheel {
+        audio::set_wheel(&audio::wheel_levels(g, c))?;
+    }
+    // Route streams that were already playing.
+    for s in audio::streams()? {
+        route_stream(shared, s.index);
+    }
+    Ok(mixer)
+}
+
+fn restore_default(previous: &mut Option<String>) {
+    if let Some(name) = previous.take()
+        && audio::set_default_sink(&name).is_ok()
+    {
+        log(format!("default output restored to {name}"));
+    }
+}
+
+fn start_router(shared: &SharedRef) -> Result<()> {
+    let shared = shared.clone();
+    audio::watch_new_streams(move |idx| route_stream(&shared, idx))
+}
+
+fn route_stream(shared: &SharedRef, index: u32) {
+    let Ok(Some(text)) = audio::stream_match_text(index) else {
+        return;
+    };
+    let target = shared.lock().unwrap().config.route_for(&text);
+    if let Some(ch) = target
+        && let Err(e) = audio::move_stream(index, ch)
+    {
+        log(format!(
+            "cannot route stream {index} to {}: {e:#}",
+            ch.as_str()
+        ));
+    }
+}
+
+// ------------------------------------------------------------------- IPC
+
+fn ipc_server(shared: SharedRef, dev: Sender<DevMsg>) -> Result<()> {
+    let path = sintonia_ipc::socket_path();
+    if UnixStream::connect(&path).is_ok() {
+        anyhow::bail!("another sintoniad is already running");
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    // Socket lives in the user's private runtime dir; tighten anyway.
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    for conn in listener.incoming().flatten() {
+        let (shared, dev) = (shared.clone(), dev.clone());
+        thread::spawn(move || {
+            let _ = serve(conn, &shared, &dev);
+        });
+    }
+    Ok(())
+}
+
+fn serve(conn: UnixStream, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<()> {
+    let mut writer = conn.try_clone()?;
+    for line in BufReader::new(conn).lines() {
+        let line = line?;
+        let response = match serde_json::from_str::<Request>(&line) {
+            Ok(req) => handle(req, shared, dev).unwrap_or_else(|e| Response::Error {
+                message: format!("{e:#}"),
+            }),
+            Err(e) => Response::Error {
+                message: format!("bad request: {e}"),
+            },
+        };
+        let mut out = serde_json::to_string(&response)?;
+        out.push('\n');
+        writer.write_all(out.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Response> {
+    Ok(match req {
+        Request::GetState => Response::State(state(shared)),
+        Request::Set { setting } => {
+            sintonia_device::encode(&setting)?; // validate before queueing
+            dev.send(DevMsg::Apply(setting))?;
+            Response::Ok
+        }
+        Request::SetVolume { channel, volume } => {
+            audio::set_channel_volume(channel, volume.min(150))?;
+            Response::Ok
+        }
+        Request::SetMute { channel, mute } => {
+            audio::set_channel_mute(channel, mute)?;
+            Response::Ok
+        }
+        Request::AddRoute { pattern, channel } => {
+            let mut g = shared.lock().unwrap();
+            g.config.routes.retain(|r| r.pattern != pattern);
+            g.config.routes.insert(0, Route { pattern, channel });
+            g.config.save()?;
+            Response::Ok
+        }
+        Request::RemoveRoute { pattern } => {
+            let mut g = shared.lock().unwrap();
+            g.config.routes.retain(|r| r.pattern != pattern);
+            g.config.save()?;
+            Response::Ok
+        }
+        Request::MoveStream { index, channel } => {
+            audio::move_stream(index, channel)?;
+            Response::Ok
+        }
+    })
+}
+
+fn state(shared: &SharedRef) -> State {
+    let g = shared.lock().unwrap();
+    let wheel = g
+        .status
+        .map(|s| (s.chatmix_game, s.chatmix_chat))
+        .unwrap_or((100, 100));
+    let mut state = State {
+        device: g.device.clone(),
+        status: g.status,
+        settings: g.config.settings.clone(),
+        routes: g
+            .config
+            .routes
+            .iter()
+            .map(|r| (r.pattern.clone(), r.channel))
+            .collect(),
+        audio_error: g.audio_error.clone(),
+        ..Default::default()
+    };
+    drop(g);
+    if state.audio_error.is_none() {
+        for ch in Channel::ALL {
+            if let Ok((volume, mute)) = audio::channel_volume(ch) {
+                let wheel = match ch {
+                    Channel::Game => wheel.0,
+                    Channel::Chat => wheel.1,
+                    _ => 100,
+                };
+                state.channels.push((
+                    ch,
+                    ChannelState {
+                        volume,
+                        mute,
+                        wheel,
+                    },
+                ));
+            }
+        }
+        state.streams = audio::streams().unwrap_or_default();
+    }
+    state
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Sintonia headset daemon (Arctis Nova 7)
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/bin/sintoniad
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
