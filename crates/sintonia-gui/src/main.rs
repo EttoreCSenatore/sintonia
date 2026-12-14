@@ -25,7 +25,53 @@ use tray::{Tray, TrayCmd};
 
 const APP_ID: &str = "io.github.EttoreCSenatore.Sintonia";
 
+/// On hybrid laptops (an NVIDIA card plus an Intel/AMD one), keep GTK off the
+/// NVIDIA card. GTK's default Vulkan renderer and NVIDIA's EGL would open
+/// `/dev/nvidia*` and keep the dGPU from runtime-suspending for as long as the
+/// tray icon lives. Render with GL through Mesa on the other GPU instead.
+/// Anything the user already set (or `prime-run`) wins.
+fn prefer_integrated_gpu() {
+    const MESA_EGL: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+    let env_set = |k: &str| std::env::var_os(k).is_some();
+    if env_set("__NV_PRIME_RENDER_OFFLOAD")
+        || env_set("DRI_PRIME")
+        || env_set("GSK_RENDERER")
+        || env_set("__EGL_VENDOR_LIBRARY_FILENAMES")
+        || env_set("__EGL_VENDOR_LIBRARY_DIRS")
+        || !std::path::Path::new(MESA_EGL).exists()
+    {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+        return;
+    };
+    let (mut nvidia, mut other) = (false, false);
+    for e in entries.flatten() {
+        if !e.file_name().to_string_lossy().starts_with("renderD") {
+            continue;
+        }
+        let Ok(driver) = std::fs::read_link(e.path().join("device/driver")) else {
+            continue;
+        };
+        match driver.file_name().and_then(|n| n.to_str()) {
+            Some("nvidia") => nvidia = true,
+            Some(_) => other = true,
+            None => {}
+        }
+    }
+    if !(nvidia && other) {
+        return;
+    }
+    // SAFETY: called first thing in main, before GTK or any other thread starts.
+    unsafe {
+        std::env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", MESA_EGL);
+        std::env::set_var("__GLX_VENDOR_LIBRARY_NAME", "mesa");
+        std::env::set_var("GSK_RENDERER", "ngl");
+    }
+}
+
 fn main() -> glib::ExitCode {
+    prefer_integrated_gpu();
     gtk::gio::resources_register_include!("sintonia.gresource").expect("bundled resources");
     let hidden = std::env::args().any(|a| a == "--hidden");
     let mut builder = adw::Application::builder().application_id(APP_ID);
