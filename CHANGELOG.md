@@ -4,6 +4,9 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+### Fixed / Corrigido
+- **The tray icon kept the NVIDIA GPU awake on hybrid laptops**: GTK's default Vulkan renderer and NVIDIA's EGL opened `/dev/nvidia*`, so the dGPU could not runtime-suspend (RTD3) while Sintonia sat in the tray. On machines with an NVIDIA card plus an Intel/AMD one, the app now draws with GL through Mesa on the integrated GPU, and the hidden tray opens no GPU at all. `GSK_RENDERER`, `__EGL_VENDOR_LIBRARY_*`, `DRI_PRIME` or `prime-run` set by you still win. / **O ícone da bandeja mantinha a GPU NVIDIA acordada em notebooks híbridos**: o renderizador Vulkan padrão do GTK e o EGL da NVIDIA abriam `/dev/nvidia*`, então a dGPU não conseguia suspender (RTD3) enquanto o Sintonia ficava na bandeja. Em máquinas com uma placa NVIDIA mais uma Intel/AMD, o app agora desenha com GL pelo Mesa na GPU integrada, e a bandeja escondida não abre GPU nenhuma. `GSK_RENDERER`, `__EGL_VENDOR_LIBRARY_*`, `DRI_PRIME` ou `prime-run` definidos por você continuam valendo.
+
 ## [0.7.1] - 2026-12-13
 
 ### Fixed / Corrigido
