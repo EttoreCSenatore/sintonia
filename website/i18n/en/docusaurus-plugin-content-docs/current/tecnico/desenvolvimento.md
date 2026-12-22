@@ -51,6 +51,8 @@ npm start -- --locale en        # English
 python3 ../scripts/checar-traducao.py
 ```
 
+The `overrides` in `package.json` force versions of `domutils` and its family with no known flaws. Cheerio, which only the Docusaurus blog uses, does not work with them: review those entries before turning the blog on.
+
 ## CI
 
 On every PR, GitHub Actions runs:

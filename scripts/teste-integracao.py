@@ -65,6 +65,38 @@ def channel_of(app):
     return next((s["channel"] for s in call("get_state")["streams"] if s["app"] == app), None)
 
 
+def sound_server(tries=3):
+    """Start PipeWire, WirePlumber and pipewire-pulse; returns the last one.
+
+    A slow machine can miss a start, so it tries again, and says why.
+    """
+    for n in range(1, tries + 1):
+        path = f"{HOME}/sound-{n}.log"
+        with open(path, "w") as f:
+            def run(name):
+                return start(name, stdout=f, stderr=f)
+
+            servers = [run("pipewire")]
+            # The socket file shows up before it takes connections, and
+            # WirePlumber gives up if it cannot connect.
+            ready = wait("pipewire", lambda: out("pw-cli", "info", "0"), 10)
+            if ready:
+                servers += [run("wireplumber"), run("pipewire-pulse")]
+                ready = wait("the other two", lambda: out("pactl", "get-default-sink")
+                             and "wireplumber" in out("pw-cli", "ls", "Client").lower(), 15)
+        if ready:
+            return servers[-1]
+        state = ", ".join(f"{p.args[0]} {'running' if p.poll() is None else f'exit {p.poll()}'}"
+                          for p in servers)
+        print(f"setup: sound server not ready, try {n} of {tries} ({state})", flush=True)
+        with open(path) as f:
+            print(f.read()[-2000:], flush=True)
+        for p in reversed(servers):
+            p.kill()
+            p.wait()
+    sys.exit("setup failed: sound server")
+
+
 def service():
     p = start(f"{BIN}/sintoniad", stderr=log)
     need("service up", lambda: call("get_state")["mic_running"] and len(call("get_state")["channels"]) == 4)
@@ -83,11 +115,7 @@ try:
     with open(f"{conf}/no-hardware.conf", "w") as f:
         f.write("wireplumber.profiles = { main = { hardware.audio = disabled "
                 "hardware.bluetooth = disabled hardware.video-capture = disabled } }\n")
-    start("pipewire")
-    need("pipewire", lambda: os.path.exists(f"{RUN}/pipewire-0"))
-    start("wireplumber")
-    pulse = start("pipewire-pulse")
-    need("pipewire-pulse", lambda: out("pactl", "get-default-sink"))
+    pulse = sound_server()
     node(f"alsa_output.{HEADSET}.analog-stereo", "Audio/Sink")
     node(f"alsa_input.{HEADSET}.mono-fallback", "Audio/Source/Virtual")
     node("other_mic", "Audio/Source/Virtual")
