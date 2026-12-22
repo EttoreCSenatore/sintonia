@@ -51,6 +51,8 @@ npm start -- --locale en        # inglês
 python3 ../scripts/checar-traducao.py
 ```
 
+O `overrides` do `package.json` força versões sem falhas conhecidas de `domutils` e família. O cheerio, que só o blog do Docusaurus usa, não funciona com elas: antes de ligar o blog, reveja esses itens.
+
 ## CI
 
 A cada PR o GitHub Actions roda:
