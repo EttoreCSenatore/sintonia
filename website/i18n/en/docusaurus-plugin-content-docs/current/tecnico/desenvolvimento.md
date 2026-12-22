@@ -16,7 +16,9 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-`teste-integracao.sh` runs the real service on a PipeWire separate from yours, with no sound cards or headset (it needs `bubblewrap`, `wireplumber` and `pactl`/`pacat`). It covers routing, sound server restarts, default devices and the EQ editor. Your sound and settings are not touched.
+`teste-integracao.sh` runs the real service on a PipeWire separate from yours, with no sound cards or headset (it needs `bubblewrap`, `wireplumber` and `pactl`/`pacat`). It covers routing, sound server restarts, default devices, the EQ editor and Settings. Your sound and settings are not touched.
+
+The window's texts are in English in the code, inside `tr("…")`; the translation is in `crates/sintonia-gui/src/i18n/pt_br.rs`. A test fails if one is missing. `scripts/screenshots.sh` renders the screenshots in both languages.
 
 To run the development build instead of the installed one:
 

@@ -12,6 +12,7 @@ use sintonia_ipc::eq::{BAND_COUNT, builtin_presets};
 use sintonia_ipc::{Band, Channel, ChannelEq, FilterKind, Request, State};
 
 use crate::ctx::CtxRef;
+use crate::i18n::{tr, trf};
 use crate::pages::Updater;
 
 const GRACE: Duration = Duration::from_millis(1500);
@@ -54,7 +55,7 @@ impl Target {
     fn title(self) -> &'static str {
         match self {
             Target::Ch(c) => c.title(),
-            Target::Mic => "Mic",
+            Target::Mic => tr("Mic"),
         }
     }
 
@@ -115,10 +116,10 @@ impl Editor {
             .collect()
     }
 
-    /// Rebuild the preset list (built-in + saved + "Custom").
+    /// Rebuild the preset list (built-in + saved + tr("Custom")).
     fn reload_presets(&self) {
         let mut names: Vec<String> = self.all_presets().into_iter().map(|(n, _)| n).collect();
-        names.push("Custom".into());
+        names.push(tr("Custom").into());
         if *self.preset_names.borrow() == names {
             return;
         }
@@ -163,7 +164,7 @@ impl Editor {
             w.set_sensitive(b.enabled);
         }
         r.gain.set_sensitive(b.enabled && b.kind.uses_gain());
-        r.row.set_subtitle(if b.enabled { "" } else { "Off" });
+        r.row.set_subtitle(if b.enabled { "" } else { tr("Off") });
     }
 
     fn select_matching_preset(&self) {
@@ -293,12 +294,14 @@ impl Editor {
             Target::Ch(c) => c,
             Target::Mic => {
                 let status = if st.mic_running {
-                    "Editing the mic EQ: it changes what others hear from Sintonia Mic."
+                    tr("Editing the mic EQ: it changes what others hear from Sintonia Mic.")
                 } else {
-                    "Editing the mic EQ. Sintonia Mic is off (see the Microphone page), so it has no effect yet."
+                    tr(
+                        "Editing the mic EQ. Sintonia Mic is off (see the Microphone page), so it has no effect yet.",
+                    )
                 };
                 self.group
-                    .set_description(Some(&format!("{INTRO}\n{status}")));
+                    .set_description(Some(&format!("{}\n{status}", tr(INTRO))));
                 return;
             }
         };
@@ -311,9 +314,9 @@ impl Editor {
                     ch.title().to_owned()
                 }));
                 t.set_tooltip(&if busy {
-                    format!("Playing: {}", apps_on(ch).join(", "))
+                    trf("Playing: {apps}", &[("apps", &apps_on(ch).join(", "))])
                 } else {
-                    "Nothing playing".into()
+                    tr("Nothing playing").into()
                 });
             }
         }
@@ -321,23 +324,29 @@ impl Editor {
         let elsewhere: Vec<String> = Channel::ALL
             .into_iter()
             .filter(|c| *c != current && !apps_on(*c).is_empty())
-            .map(|c| format!("{} on {}", apps_on(c).join(", "), c.title()))
+            .map(|c| {
+                trf(
+                    "{apps} on {channel}",
+                    &[("apps", &apps_on(c).join(", ")), ("channel", &c.title())],
+                )
+            })
             .collect();
         let status = match (here.is_empty(), elsewhere.is_empty()) {
-            (false, _) => format!(
-                "Editing {}, where {} is playing.",
-                current.title(),
-                here.join(", ")
+            (false, _) => trf(
+                "Editing {channel}, where {apps} is playing.",
+                &[("channel", &current.title()), ("apps", &here.join(", "))],
             ),
-            (true, false) => format!(
-                "Nothing is playing on {} right now, so you won’t hear changes. Playing: {}.",
-                current.title(),
-                elsewhere.join("; ")
+            (true, false) => trf(
+                "Nothing is playing on {channel} right now, so you won’t hear changes. Playing: {apps}.",
+                &[
+                    ("channel", &current.title()),
+                    ("apps", &elsewhere.join("; ")),
+                ],
             ),
-            (true, true) => "Nothing is playing right now.".into(),
+            (true, true) => tr("Nothing is playing right now.").into(),
         };
         self.group
-            .set_description(Some(&format!("{INTRO}\n{status}")));
+            .set_description(Some(&format!("{}\n{status}", tr(INTRO))));
     }
 
     fn update(&self, st: &State) {
@@ -445,8 +454,8 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
     // Title, status and target picker; the EQ rows go in `main` below.
     // (Non-row widgets always go below a group's list, hence two groups.)
     let head = adw::PreferencesGroup::new();
-    head.set_title("Parametric equalizer");
-    head.set_description(Some(INTRO));
+    head.set_title(tr("Parametric equalizer"));
+    head.set_description(Some(tr(INTRO)));
     let main = adw::PreferencesGroup::new();
     let picker = adw::ToggleGroup::new();
     for t in Target::ALL {
@@ -468,11 +477,11 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
     page.add(&head);
 
     let enabled = adw::SwitchRow::new();
-    enabled.set_title("Equalizer on");
+    enabled.set_title(tr("Equalizer on"));
     let preset = adw::ComboRow::new();
-    preset.set_title("Preset");
+    preset.set_title(tr("Preset"));
     let delete = gtk::Button::from_icon_name("user-trash-symbolic");
-    delete.set_tooltip_text(Some("Delete this saved preset"));
+    delete.set_tooltip_text(Some(tr("Delete this saved preset")));
     delete.set_valign(gtk::Align::Center);
     delete.add_css_class("flat");
     preset.add_suffix(&delete);
@@ -484,16 +493,18 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
 
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     buttons.set_halign(gtk::Align::End);
-    let save = gtk::Button::with_label("Save as preset…");
-    let import = gtk::Button::with_label("Import AutoEq…");
-    let export = gtk::Button::with_label("Export…");
+    let save = gtk::Button::with_label(tr("Save as preset…"));
+    let import = gtk::Button::with_label(tr("Import AutoEq…"));
+    let export = gtk::Button::with_label(tr("Export…"));
     for b in [&import, &export, &save] {
         b.add_css_class("flat");
         buttons.append(b);
     }
     let preamp = adw::SpinRow::with_range(-30.0, 12.0, 0.5);
-    preamp.set_title("Preamp");
-    preamp.set_subtitle("dB before the filters; lower it when you boost, to avoid clipping");
+    preamp.set_title(tr("Preamp"));
+    preamp.set_subtitle(tr(
+        "dB before the filters; lower it when you boost, to avoid clipping",
+    ));
     preamp.set_digits(1);
 
     main.add(&enabled);
@@ -504,15 +515,15 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
     page.add(&main);
 
     let bands_group = adw::PreferencesGroup::new();
-    bands_group.set_title("Bands");
-    bands_group.set_description(Some("Type · frequency (Hz) · gain (dB) · Q"));
-    let kinds: Vec<&str> = FilterKind::ALL.iter().map(|k| k.title()).collect();
+    bands_group.set_title(tr("Bands"));
+    bands_group.set_description(Some(tr("Type · frequency (Hz) · gain (dB) · Q")));
+    let kinds: Vec<&str> = FilterKind::ALL.iter().map(|k| tr(k.title())).collect();
     let mut bands = Vec::new();
     for i in 0..BAND_COUNT {
         let row = adw::ActionRow::new();
         let on = gtk::CheckButton::new();
         on.set_valign(gtk::Align::Center);
-        on.set_tooltip_text(Some("Use this band"));
+        on.set_tooltip_text(Some(tr("Use this band")));
         row.add_prefix(&on);
         let number = gtk::Label::new(Some(&(i + 1).to_string()));
         number.set_width_chars(2);
@@ -653,14 +664,16 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
         save.connect_clicked(move |button| {
             let Some(ed) = weak.upgrade() else { return };
             let entry = gtk::Entry::builder()
-                .placeholder_text("Preset name")
+                .placeholder_text(tr("Preset name"))
                 .activates_default(true)
                 .build();
             let dialog = adw::AlertDialog::new(
-                Some("Save preset"),
-                Some("Saved presets are available on every channel and the mic."),
+                Some(tr("Save preset")),
+                Some(tr(
+                    "Saved presets are available on every channel and the mic.",
+                )),
             );
-            dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
+            dialog.add_responses(&[("cancel", tr("Cancel")), ("save", tr("Save"))]);
             dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
             dialog.set_default_response(Some("save"));
             dialog.set_extra_child(Some(&entry));
@@ -682,7 +695,7 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
         import.connect_clicked(move |button| {
             let Some(ed) = weak.upgrade() else { return };
             let dialog = gtk::FileDialog::builder()
-                .title("Import AutoEq / Equalizer APO file")
+                .title(tr("Import AutoEq / Equalizer APO file"))
                 .build();
             let window = button.root().and_downcast::<gtk::Window>();
             dialog.open(window.as_ref(), gio::Cancellable::NONE, move |res| {
@@ -691,9 +704,11 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
                 match text {
                     Some(Ok(t)) => match ChannelEq::from_autoeq(&t) {
                         Ok(eq) => ed.load(eq),
-                        Err(e) => ed.ctx.toast(&format!("Can’t import: {e}")),
+                        Err(e) => ed
+                            .ctx
+                            .toast(&trf("Can’t import: {error}", &[("error", &tr(&e))])),
                     },
-                    _ => ed.ctx.toast("Can’t read that file"),
+                    _ => ed.ctx.toast(tr("Can’t read that file")),
                 }
             });
         });
@@ -704,7 +719,7 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
             let Some(ed) = weak.upgrade() else { return };
             let name = format!("Sintonia {} ParametricEQ.txt", ed.channel.get().title());
             let dialog = gtk::FileDialog::builder()
-                .title("Export EQ")
+                .title(tr("Export EQ"))
                 .initial_name(name)
                 .build();
             let window = button.root().and_downcast::<gtk::Window>();
@@ -714,9 +729,9 @@ fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
                     .path()
                     .is_some_and(|p| std::fs::write(p, ed.eq.borrow().to_autoeq()).is_ok());
                 ed.ctx.toast(if ok {
-                    "EQ exported"
+                    tr("EQ exported")
                 } else {
-                    "Can’t write that file"
+                    tr("Can’t write that file")
                 });
             });
         });

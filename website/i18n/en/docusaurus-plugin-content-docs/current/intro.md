@@ -13,7 +13,7 @@ sidebar_position: 1
 
 ![The Mixer page](/img/screenshots/mixer.png)
 
-## What it does (v0.7)
+## What it does (v0.8)
 
 | Feature | Where |
 |---|---|

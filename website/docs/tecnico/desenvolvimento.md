@@ -16,7 +16,9 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-`teste-integracao.sh` roda o serviço de verdade num PipeWire separado do seu, sem placas de som nem o headset (precisa de `bubblewrap`, `wireplumber` e `pactl`/`pacat`). Ele cobre roteamento, reinício do servidor de som, dispositivos padrão e o editor de EQ. Seu som e suas configurações não são tocados.
+`teste-integracao.sh` roda o serviço de verdade num PipeWire separado do seu, sem placas de som nem o headset (precisa de `bubblewrap`, `wireplumber` e `pactl`/`pacat`). Ele cobre roteamento, reinício do servidor de som, dispositivos padrão, o editor de EQ e as Configurações. Seu som e suas configurações não são tocados.
+
+Os textos da janela ficam em inglês no código, dentro de `tr("…")`; a tradução fica em `crates/sintonia-gui/src/i18n/pt_br.rs`. Um teste falha se faltar alguma. `scripts/screenshots.sh` gera as capturas nos dois idiomas.
 
 Para rodar a versão de desenvolvimento no lugar da instalada:
 

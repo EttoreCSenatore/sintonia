@@ -152,10 +152,18 @@ try:
     if not GUI_TEST:
         sys.exit("setup failed: window test not built")
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
-        r = subprocess.run([GUI_TEST, "--ignored", "--test-threads=1"], capture_output=True, text=True, timeout=60)
-        check("window: an EQ edit stays on its channel", r.returncode == 0 and "1 passed" in r.stdout)
-        if r.returncode:
-            print(r.stdout[-1500:], r.stderr[-1500:])
+        # One process each: GTK stays on the thread that started it.
+        tests = {
+            "an_edit_stays_on_its_channel": "window: an EQ edit stays on its channel",
+            "theme_language_and_service_status": "window: theme, language and service status",
+        }
+        runs = {t: subprocess.Popen([GUI_TEST, "--ignored", t], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True) for t in tests}
+        for t, p in runs.items():
+            text = p.communicate(timeout=60)[0]
+            check(tests[t], p.returncode == 0 and "1 passed" in text)
+            if p.returncode:
+                print(text[-2000:])
     else:
         print("skip  window test (no display)")
 

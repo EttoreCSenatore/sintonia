@@ -65,3 +65,15 @@ pub fn set(on: bool, hidden: bool) -> Result<()> {
     }
     Ok(())
 }
+
+/// Start the service now (it stays enabled or disabled as it was).
+pub fn start_service() -> Result<()> {
+    let out = Command::new("systemctl")
+        .args(["--user", "start", SERVICE])
+        .output()
+        .context("running systemctl --user")?;
+    if !out.status.success() {
+        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
+}

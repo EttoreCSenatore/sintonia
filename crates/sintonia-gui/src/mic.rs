@@ -13,6 +13,7 @@ use sintonia_ipc::mic::{GAIN_RANGE, MIC_SOURCE};
 use sintonia_ipc::{MicPatch, Request, State};
 
 use crate::ctx::CtxRef;
+use crate::i18n::{tr, trf};
 use crate::pages::Updater;
 
 const GRACE: Duration = Duration::from_millis(1500);
@@ -93,7 +94,7 @@ impl Meter {
             .stderr(Stdio::null())
             .spawn();
         let Ok(mut child) = child else {
-            self.label.set_text("no pw-record");
+            self.label.set_text(tr("no pw-record"));
             return;
         };
         let mut out = child.stdout.take().expect("piped");
@@ -125,7 +126,7 @@ impl Meter {
                 me.shown.set(v);
                 me.bar.set_value(db_to_bar(v));
                 me.label.set_text(&if v <= FLOOR_DB {
-                    "silence".into()
+                    tr("silence").into()
                 } else {
                     format!("{v:.0} dB")
                 });
@@ -167,53 +168,53 @@ pub fn page(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     let main = adw::PreferencesGroup::new();
     main.set_title("Sintonia Mic");
     main.set_description(Some(
-        "Your headset mic with noise reduction, like Sonar’s ClearCast. It becomes the default input, so apps that use the default get it; in Discord, OBS and the like choose “Sintonia Mic” or Default.",
+        tr("Your headset mic with noise reduction, like Sonar’s ClearCast. It becomes the default input, so apps that use the default get it; in Discord, OBS and the like choose “Sintonia Mic” or Default."),
     ));
-    let enabled = switch("Use Sintonia Mic", "");
+    let enabled = switch(tr("Use Sintonia Mic"), "");
     main.add(&enabled);
     page.add(&main);
 
     let levels = adw::PreferencesGroup::new();
-    levels.set_title("Level");
+    levels.set_title(tr("Level"));
     levels.set_description(Some(
-        "Talk, then stay quiet, to hear (see) the difference. Meters run only while this page is open.",
+        tr("Talk, then stay quiet, to hear (see) the difference. Meters run only while this page is open."),
     ));
     let (raw_meter, raw_box) = Meter::new();
     let (out_meter, out_box) = Meter::new();
     let raw_row = adw::ActionRow::new();
-    raw_row.set_title("Headset mic");
-    raw_row.set_subtitle("Straight from the headset");
+    raw_row.set_title(tr("Headset mic"));
+    raw_row.set_subtitle(tr("Straight from the headset"));
     raw_row.add_suffix(&raw_box);
     let out_row = adw::ActionRow::new();
     out_row.set_title("Sintonia Mic");
-    out_row.set_subtitle("What others hear");
+    out_row.set_subtitle(tr("What others hear"));
     out_row.add_suffix(&out_box);
     levels.add(&raw_row);
     levels.add(&out_row);
     page.add(&levels);
 
     let proc = adw::PreferencesGroup::new();
-    proc.set_title("Voice processing");
+    proc.set_title(tr("Voice processing"));
     proc.set_description(Some(
-        "Runs on your computer (WebRTC, the engine browsers use for calls). Hardware mic volume and the mute light are on the Headset page.",
+        tr("Runs on your computer (WebRTC, the engine browsers use for calls). Hardware mic volume and the mute light are on the Headset page."),
     ));
     let noise = switch(
-        "Noise reduction",
-        "Fans, traffic, hum and other steady noise",
+        tr("Noise reduction"),
+        tr("Fans, traffic, hum and other steady noise"),
     );
-    let keyboard = switch("Keyboard suppression", "Key and mouse clicks");
-    let agc = switch("Auto gain", "Keeps your voice at a steady level");
+    let keyboard = switch(tr("Keyboard suppression"), tr("Key and mouse clicks"));
+    let agc = switch(tr("Auto gain"), tr("Keeps your voice at a steady level"));
     let high_pass = switch(
-        "Rumble filter",
-        "Cuts low frequencies: desk bumps, breath, wind",
+        tr("Rumble filter"),
+        tr("Cuts low frequencies: desk bumps, breath, wind"),
     );
     let gain = adw::SpinRow::with_range(GAIN_RANGE.0 as f64, GAIN_RANGE.1 as f64, 0.5);
-    gain.set_title("Gain");
-    gain.set_subtitle("dB after processing");
+    gain.set_title(tr("Gain"));
+    gain.set_subtitle(tr("dB after processing"));
     gain.set_digits(1);
     let eq_row = adw::ActionRow::new();
-    eq_row.set_title("Mic equalizer");
-    let eq_button = gtk::Button::with_label("Edit…");
+    eq_row.set_title(tr("Mic equalizer"));
+    let eq_button = gtk::Button::with_label(tr("Edit…"));
     eq_button.set_valign(gtk::Align::Center);
     eq_row.add_suffix(&eq_button);
     eq_row.set_activatable_widget(Some(&eq_button));
@@ -314,22 +315,22 @@ pub fn page(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
         }
         let m = &st.mic;
         enabled.set_subtitle(&match (&st.mic_error, st.mic_running, m.enabled) {
-            (_, _, false) => "Off: apps use the plain headset mic".to_owned(),
-            (_, true, _) => "On, and the default input".to_owned(),
-            (Some(e), false, _) => format!("Not running: {e}"),
-            (None, false, _) => "Starting…".to_owned(),
+            (_, _, false) => tr("Off: apps use the plain headset mic").to_owned(),
+            (_, true, _) => tr("On, and the default input").to_owned(),
+            (Some(e), false, _) => trf("Not running: {error}", &[("error", &tr(e))]),
+            (None, false, _) => tr("Starting…").to_owned(),
         });
         proc.set_sensitive(m.enabled);
         let eq = &st.mic_eq;
         eq_row.set_subtitle(&if !eq.enabled || eq.is_flat() {
-            "Off".to_owned()
+            tr("Off").to_owned()
         } else {
             sintonia_ipc::eq::builtin_presets()
                 .into_iter()
                 .map(|(n, e)| (n.to_owned(), e))
                 .chain(st.eq_presets.iter().cloned())
                 .find(|(_, p)| p == eq)
-                .map_or("Custom".to_owned(), |(n, _)| n)
+                .map_or(tr("Custom").to_owned(), |(n, _)| n)
         });
         if touched.get().is_some_and(|t| t.elapsed() < GRACE) {
             return;

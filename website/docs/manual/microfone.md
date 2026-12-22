@@ -6,7 +6,7 @@ sidebar_position: 4
 
 # Microfone
 
-![A página Mic](/img/screenshots/mic.png)
+![A página Microfone](/img/screenshots/pt/mic.png)
 
 O **Sintonia Mic** é o microfone do headset já tratado, como o ClearCast do Sonar. Ele vira a entrada padrão enquanto o Sintonia roda; a entrada anterior volta quando ele para.
 

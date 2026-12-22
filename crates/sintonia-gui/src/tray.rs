@@ -1,5 +1,6 @@
 //! StatusNotifierItem tray icon (KDE Plasma, and GNOME with the AppIndicator extension).
 
+use crate::i18n::tr;
 use ksni::menu::{MenuItem, StandardItem};
 
 pub enum TrayCmd {
@@ -54,7 +55,7 @@ impl ksni::Tray for Tray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Open Sintonia".into(),
+                label: tr("Open Sintonia").into(),
                 icon_name: "audio-headset".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send_blocking(TrayCmd::Show);
@@ -63,7 +64,7 @@ impl ksni::Tray for Tray {
             }
             .into(),
             StandardItem {
-                label: "Settings…".into(),
+                label: tr("Settings…").into(),
                 icon_name: "preferences-system".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send_blocking(TrayCmd::Settings);
@@ -72,7 +73,7 @@ impl ksni::Tray for Tray {
             }
             .into(),
             StandardItem {
-                label: "Quit".into(),
+                label: tr("Quit").into(),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send_blocking(TrayCmd::Quit);

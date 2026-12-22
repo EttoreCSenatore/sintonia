@@ -6,7 +6,7 @@ sidebar_position: 3
 
 # Equalizador
 
-![O equalizador do canal Game](/img/screenshots/eq.png)
+![O equalizador do canal Game](/img/screenshots/pt/eq.png)
 
 Cada canal (Game, Chat, Media, Aux) e o [microfone](microfone.md) têm um **equalizador paramétrico de 10 bandas**, como o do Sonar.
 

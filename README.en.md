@@ -4,7 +4,7 @@
 
 A Linux app for the **SteelSeries Arctis Nova 7** wireless headset, which has no official Linux software. It does what SteelSeries GG and Sonar do on Windows, and a bit more. Written in Rust, with audio through PipeWire. Free software (AGPL-3.0-or-later), not affiliated with SteelSeries.
 
-**State:** v0.7.2, tested on the Nova 7 (`1038:22a1`, firmware 2.31) with PipeWire 1.6 on KDE Plasma.
+**State:** v0.8.0, tested on the Nova 7 (`1038:22a1`, firmware 2.31) with PipeWire 1.6 on KDE Plasma.
 
 ![The Mixer page](website/static/img/screenshots/mixer.png)
 
@@ -16,7 +16,7 @@ A Linux app for the **SteelSeries Arctis Nova 7** wireless headset, which has no
 - **Virtual 7.1 surround** on Game (MIT KEMAR HRTF)
 - **Streamer mode**: a separate mix, Sintonia Stream, for OBS
 - **Headset**: battery, sidetone, mic volume and LED, limiter, auto-off, Bluetooth, the headset's own EQ
-- **Settings** in the style of OMEN Gaming Hub: start with the system, tray, default devices, battery notifications
+- **Settings** modelled on [OMEN Space](https://github.com/omenspace/omen-space): theme, language (English and Portuguese), service status, start with the system, tray, default devices, battery notifications
 - A tray icon and a **CLI** (`sintonia`) with everything
 
 ## Install

@@ -4,9 +4,9 @@
 
 App para Linux que controla o headset sem fio **SteelSeries Arctis Nova 7**, que não tem software oficial no Linux. Faz o que o SteelSeries GG e o Sonar fazem no Windows, e um pouco mais. Escrito em Rust, com áudio pelo PipeWire. Software livre (AGPL-3.0-or-later), sem ligação com a SteelSeries.
 
-**Estado:** v0.7.2, testado no Nova 7 (`1038:22a1`, firmware 2.31) com PipeWire 1.6 no KDE Plasma.
+**Estado:** v0.8.0, testado no Nova 7 (`1038:22a1`, firmware 2.31) com PipeWire 1.6 no KDE Plasma.
 
-![A página Mixer](website/static/img/screenshots/mixer.png)
+![A página Mixer](website/static/img/screenshots/pt/mixer.png)
 
 ## O que ele faz
 
@@ -16,7 +16,7 @@ App para Linux que controla o headset sem fio **SteelSeries Arctis Nova 7**, que
 - **Surround 7.1 virtual** no Game (HRTF MIT KEMAR)
 - **Modo streamer**: uma mixagem separada, Sintonia Stream, para o OBS
 - **Headset**: bateria, sidetone, volume e LED do microfone, limitador, desligamento automático, Bluetooth, EQ do próprio headset
-- **Configurações** no estilo do OMEN Gaming Hub: iniciar com o sistema, bandeja, dispositivos padrão, avisos de bateria
+- **Configurações** no modelo do [OMEN Space](https://github.com/omenspace/omen-space): tema, idioma (português e inglês), estado do serviço, iniciar com o sistema, bandeja, dispositivos padrão, avisos de bateria
 - Ícone na bandeja e uma **CLI** (`sintonia`) com tudo
 
 ## Instalar

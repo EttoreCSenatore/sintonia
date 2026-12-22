@@ -10,6 +10,7 @@ use gtk::glib;
 use sintonia_ipc::{CallAction, Channel, EQ_BANDS_HZ, EQ_PRESETS, Request, Setting, State};
 
 use crate::ctx::CtxRef;
+use crate::i18n::{tr, trf};
 
 pub type Updater = Box<dyn Fn(&State)>;
 type StreamKey = (u32, String, Option<Channel>);
@@ -51,10 +52,12 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     // ChatMix wheel: read-only indicator, the headset owns it.
     let wheel_group = group(
         "ChatMix",
-        Some("Turn the wheel on the headset to balance Game and Chat."),
+        Some(tr(
+            "Turn the wheel on the headset to balance Game and Chat.",
+        )),
     );
     let wheel_row = adw::ActionRow::new();
-    wheel_row.set_title("Wheel");
+    wheel_row.set_title(tr("Wheel"));
     let wheel = gtk::Scale::with_range(gtk::Orientation::Horizontal, -100.0, 100.0, 1.0);
     // Display only: the headset owns the wheel.
     wheel.set_can_target(false);
@@ -71,8 +74,10 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
     // Channels.
     let channels_group = group(
-        "Channels",
-        Some("Apps play into these outputs. Pick “Sintonia Chat” as the output of your voice app."),
+        tr("Channels"),
+        Some(tr(
+            "Apps play into these outputs. Pick “Sintonia Chat” as the output of your voice app.",
+        )),
     );
     struct ChannelRow {
         row: adw::ActionRow,
@@ -95,7 +100,7 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
         let mute = gtk::ToggleButton::new();
         mute.set_icon_name("audio-volume-high-symbolic");
         mute.set_valign(gtk::Align::Center);
-        mute.set_tooltip_text(Some("Mute"));
+        mute.set_tooltip_text(Some(tr("Mute")));
         mute.add_css_class("flat");
         let touched = Rc::new(Cell::new(None));
         {
@@ -142,13 +147,13 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
     // Spatial audio (Sonar's "Spatial Audio" on the Game channel).
     let spatial_group = group(
-        "Spatial audio",
-        Some(
+        tr("Spatial audio"),
+        Some(tr(
             "Games that output 7.1 are placed around your head with an HRTF (MIT KEMAR), so you can tell front from back; stereo games are widened. Turning it on or off restarts the Game channel for a moment.",
-        ),
+        )),
     );
     let surround = adw::SwitchRow::new();
-    surround.set_title("Virtual 7.1 surround on Game");
+    surround.set_title(tr("Virtual 7.1 surround on Game"));
     spatial_group.add(&surround);
     page.add(&spatial_group);
     let (stream_group, stream_update) = crate::stream::group(ctx);
@@ -162,11 +167,11 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 
     // Streams currently playing.
     let streams_group = group(
-        "Playing now",
-        Some("Move an app to another channel. “Always” remembers it."),
+        tr("Playing now"),
+        Some(tr("Move an app to another channel. “Always” remembers it.")),
     );
     let empty = adw::ActionRow::new();
-    empty.set_title("Nothing is playing");
+    empty.set_title(tr("Nothing is playing"));
     empty.add_css_class("dim-label");
     streams_group.add(&empty);
     page.add(&streams_group);
@@ -179,11 +184,11 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
         surround.set_active(st.surround);
         surround.set_sensitive(st.surround_available || st.surround);
         surround.set_subtitle(if !st.surround_available {
-            "Needs HRTF data: install libmysofa"
+            tr("Needs HRTF data: install libmysofa")
         } else if st.surround {
-            "On: Game is a 7.1 output"
+            tr("On: Game is a 7.1 output")
         } else {
-            "Off"
+            tr("Off")
         });
         let (game, chat) = st
             .status
@@ -207,7 +212,7 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
                 "audio-volume-high-symbolic"
             });
             let sub = if matches!(ch, Channel::Game | Channel::Chat) && c.wheel < 100 {
-                format!("Wheel lowers it to {}%", c.wheel)
+                trf("Wheel lowers it to {level}%", &[("level", &c.wheel)])
             } else {
                 String::new()
             };
@@ -232,7 +237,7 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
             let row = adw::ActionRow::new();
             row.set_title(&glib::markup_escape_text(&s.app));
             let mut names = channel_names();
-            names.push("Other output");
+            names.push(tr("Other output"));
             let drop = gtk::DropDown::from_strings(&names);
             drop.set_valign(gtk::Align::Center);
             drop.set_selected(s.channel.map(channel_index).unwrap_or(4));
@@ -248,10 +253,10 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
                     }
                 });
             }
-            let always = gtk::Button::with_label("Always");
+            let always = gtk::Button::with_label(tr("Always"));
             always.set_valign(gtk::Align::Center);
             always.add_css_class("flat");
-            always.set_tooltip_text(Some("Always send this app to the selected channel"));
+            always.set_tooltip_text(Some(tr("Always send this app to the selected channel")));
             {
                 let (ctx, drop, app) = (ctx.clone(), drop.clone(), s.app.to_lowercase());
                 always.connect_clicked(move |_| {
@@ -260,7 +265,10 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
                             pattern: app.clone(),
                             channel: *ch,
                         });
-                        ctx.toast(&format!("“{app}” will always play on {}", ch.title()));
+                        ctx.toast(&trf(
+                            "“{app}” will always play on {channel}",
+                            &[("app", &app), ("channel", &ch.title())],
+                        ));
                     }
                 });
             }
@@ -278,48 +286,50 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 pub fn headset(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     let page = adw::PreferencesPage::new();
 
-    let status = group("Status", None);
+    let status = group(tr("Status"), None);
     let battery = adw::ActionRow::new();
-    battery.set_title("Battery");
+    battery.set_title(tr("Battery"));
     let battery_bar = gtk::LevelBar::for_interval(0.0, 100.0);
     battery_bar.set_valign(gtk::Align::Center);
     battery_bar.set_width_request(160);
     battery.add_suffix(&battery_bar);
     let model = adw::ActionRow::new();
-    model.set_title("Headset");
+    model.set_title(tr("Headset"));
     status.add(&model);
     status.add(&battery);
     page.add(&status);
 
-    let note = "The headset can’t report these back, so Sintonia shows what it last set and restores it whenever the headset turns on.";
-    let sound = group("Sound", Some(note));
-    let sidetone = combo("Sidetone", &LEVELS);
-    sidetone.set_subtitle("Hear your own voice");
+    let note = tr(
+        "The headset can’t report these back, so Sintonia shows what it last set and restores it whenever the headset turns on.",
+    );
+    let sound = group(tr("Sound"), Some(note));
+    let sidetone = combo(tr("Sidetone"), &LEVELS.map(tr));
+    sidetone.set_subtitle(tr("Hear your own voice"));
     let limiter = adw::SwitchRow::new();
-    limiter.set_title("Volume limiter");
-    limiter.set_subtitle("Caps the maximum volume");
+    limiter.set_title(tr("Volume limiter"));
+    limiter.set_subtitle(tr("Caps the maximum volume"));
     sound.add(&sidetone);
     sound.add(&limiter);
     page.add(&sound);
 
-    let mic = group("Microphone", None);
+    let mic = group(tr("Microphone"), None);
     let mic_volume = adw::SpinRow::with_range(0.0, 7.0, 1.0);
-    mic_volume.set_title("Mic volume");
-    mic_volume.set_subtitle("Hardware gain, 0–7");
-    let mic_led = combo("Mute light brightness", &LEVELS);
+    mic_volume.set_title(tr("Mic volume"));
+    mic_volume.set_subtitle(tr("Hardware gain, 0–7"));
+    let mic_led = combo(tr("Mute light brightness"), &LEVELS.map(tr));
     mic.add(&mic_volume);
     mic.add(&mic_led);
     page.add(&mic);
 
-    let power = group("Power and Bluetooth", None);
+    let power = group(tr("Power and Bluetooth"), None);
     let auto_off = adw::SpinRow::with_range(0.0, 90.0, 5.0);
-    auto_off.set_title("Turn off after");
-    auto_off.set_subtitle("Minutes without sound, 0 = never");
+    auto_off.set_title(tr("Turn off after"));
+    auto_off.set_subtitle(tr("Minutes without sound, 0 = never"));
     let bt_power = adw::SwitchRow::new();
-    bt_power.set_title("Bluetooth on at power-up");
+    bt_power.set_title(tr("Bluetooth on at power-up"));
     let bt_call = combo(
-        "During Bluetooth calls",
-        &["Do nothing", "Lower game by 12 dB", "Mute game"],
+        tr("During Bluetooth calls"),
+        &[tr("Do nothing"), tr("Lower game by 12 dB"), tr("Mute game")],
     );
     power.add(&auto_off);
     power.add(&bt_power);
@@ -367,21 +377,25 @@ pub fn headset(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     // Rows for settings Sintonia has not set yet say so, instead of
     // pretending the headset is at Off/0.
     let labelled: Vec<LabelledRow> = vec![
-        (sidetone.clone().upcast(), "Hear your own voice", |s| {
+        (sidetone.clone().upcast(), tr("Hear your own voice"), |s| {
             matches!(s, Setting::Sidetone(_))
         }),
-        (limiter.clone().upcast(), "Caps the maximum volume", |s| {
-            matches!(s, Setting::VolumeLimiter(_))
-        }),
-        (mic_volume.clone().upcast(), "Hardware gain, 0–7", |s| {
-            matches!(s, Setting::MicVolume(_))
-        }),
+        (
+            limiter.clone().upcast(),
+            tr("Caps the maximum volume"),
+            |s| matches!(s, Setting::VolumeLimiter(_)),
+        ),
+        (
+            mic_volume.clone().upcast(),
+            tr("Hardware gain, 0–7"),
+            |s| matches!(s, Setting::MicVolume(_)),
+        ),
         (mic_led.clone().upcast(), "", |s| {
             matches!(s, Setting::MicLedBrightness(_))
         }),
         (
             auto_off.clone().upcast(),
-            "Minutes without sound, 0 = never",
+            tr("Minutes without sound, 0 = never"),
             |s| matches!(s, Setting::AutoOff(_)),
         ),
         (bt_power.clone().upcast(), "", |s| {
@@ -396,28 +410,28 @@ pub fn headset(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
             let set = st.settings.iter().any(is_kind);
             let text = match (set, base.is_empty()) {
                 (true, _) => base.to_string(),
-                (false, true) => "Not set yet: the headset keeps its own value".to_string(),
-                (false, false) => format!("{base} · not set yet"),
+                (false, true) => tr("Not set yet: the headset keeps its own value").to_string(),
+                (false, false) => format!("{base} · {}", tr("not set yet")),
             };
             row.set_subtitle(&text);
         }
-        model.set_subtitle(st.device.as_deref().unwrap_or("Dongle not found"));
+        model.set_subtitle(st.device.as_deref().unwrap_or(tr("Dongle not found")));
         match st.status {
             Some(s) if s.connected => {
                 battery.set_subtitle(&format!(
                     "{}%{}",
                     s.battery,
-                    if s.charging { ", charging" } else { "" }
+                    if s.charging { tr(", charging") } else { "" }
                 ));
                 battery_bar.set_value(s.battery as f64);
                 battery_bar.set_visible(true);
             }
             Some(_) => {
-                battery.set_subtitle("Headset is off or out of range");
+                battery.set_subtitle(tr("Headset is off or out of range"));
                 battery_bar.set_visible(false);
             }
             None => {
-                battery.set_subtitle("Unknown");
+                battery.set_subtitle(tr("Unknown"));
                 battery_bar.set_visible(false);
             }
         }
@@ -443,12 +457,14 @@ pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     let page = adw::PreferencesPage::new();
     let channel_update = crate::channel_eq::build(ctx, &page);
     let eq_group = group(
-        "Headset equalizer (on the headset)",
-        Some("Runs inside the headset itself, on top of the channel EQ. Steps of 1 dB."),
+        tr("Headset equalizer (on the headset)"),
+        Some(tr(
+            "Runs inside the headset itself, on top of the channel EQ. Steps of 1 dB.",
+        )),
     );
     let mut names: Vec<&str> = EQ_PRESETS.iter().map(|(n, _)| *n).collect();
-    names.push("Custom");
-    let preset = combo("Preset", &names);
+    names.push(tr("Custom"));
+    let preset = combo(tr("Preset"), &names);
     eq_group.add(&preset);
 
     let bands = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -478,7 +494,7 @@ pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
         scales.push(scale);
     }
     eq_group.add(&bands);
-    let reset = gtk::Button::with_label("Reset to flat");
+    let reset = gtk::Button::with_label(tr("Reset to flat"));
     reset.set_halign(gtk::Align::End);
     reset.add_css_class("flat");
     eq_group.add(&reset);
@@ -595,7 +611,7 @@ pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
                 preset.set_selected(match_preset());
                 preset.set_subtitle("");
             }
-            None => preset.set_subtitle("Not set yet: the headset keeps its own EQ"),
+            None => preset.set_subtitle(tr("Not set yet: the headset keeps its own EQ")),
         }
     };
     (page, Box::new(update))
@@ -606,18 +622,18 @@ pub fn equalizer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
 pub fn routing(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     let page = adw::PreferencesPage::new();
     let add_group = group(
-        "New rule",
-        Some(
+        tr("New rule"),
+        Some(tr(
             "Apps whose name contains this text go to the chosen channel as soon as they start playing.",
-        ),
+        )),
     );
     let entry = adw::EntryRow::new();
-    entry.set_title("App name contains…");
+    entry.set_title(tr("App name contains…"));
     let channel = gtk::DropDown::from_strings(&channel_names());
     channel.set_valign(gtk::Align::Center);
     let add = gtk::Button::from_icon_name("list-add-symbolic");
     add.set_valign(gtk::Align::Center);
-    add.set_tooltip_text(Some("Add rule"));
+    add.set_tooltip_text(Some(tr("Add rule")));
     add.add_css_class("suggested-action");
     entry.add_suffix(&channel);
     entry.add_suffix(&add);
@@ -645,7 +661,7 @@ pub fn routing(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     }
     entry.connect_entry_activated(move |_| submit());
 
-    let rules = group("Rules", Some("The first matching rule wins."));
+    let rules = group(tr("Rules"), Some(tr("The first matching rule wins.")));
     page.add(&rules);
     let rows: Rc<RefCell<Vec<adw::ActionRow>>> = Rc::default();
     let last: Rc<RefCell<Vec<(String, Channel)>>> = Rc::default();
@@ -665,7 +681,7 @@ pub fn routing(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
             let remove = gtk::Button::from_icon_name("user-trash-symbolic");
             remove.set_valign(gtk::Align::Center);
             remove.add_css_class("flat");
-            remove.set_tooltip_text(Some("Remove rule"));
+            remove.set_tooltip_text(Some(tr("Remove rule")));
             {
                 let (ctx, pattern) = (ctx.clone(), pattern.clone());
                 remove.connect_clicked(move |_| {

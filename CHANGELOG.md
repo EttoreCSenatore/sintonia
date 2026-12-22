@@ -4,6 +4,19 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Added / Adicionado
+- **The app speaks Portuguese**: window, tray and notifications in English or Brazilian Portuguese; follows the system, or pick one in Settings (changes right away). / **O app fala português**: janela, bandeja e avisos em inglês ou português do Brasil; segue o sistema, ou escolha nas Configurações (muda na hora).
+- **Theme**: auto, light or dark. / **Tema**: automático, claro ou escuro.
+- **Service status** in Settings, with a Start button when it is stopped. / **Estado do serviço** nas Configurações, com um botão Iniciar quando ele está parado.
+
+### Changed / Alterado
+- Settings now follow the layout of [OMEN Space](https://github.com/omenspace/omen-space). The 0.7.0 notes and docs named OMEN Gaming Hub by mistake. / As Configurações agora seguem a organização do [OMEN Space](https://github.com/omenspace/omen-space). As notas da 0.7.0 e a documentação citavam o OMEN Gaming Hub por engano.
+
+### Fixed / Corrigido
+- The tray's low-battery icon follows the level you chose, not always 15 %. / O ícone de bateria baixa na bandeja segue o nível que você escolheu, não sempre 15 %.
+
 ## [0.7.2] - 2026-12-22
 
 ### Fixed / Corrigido

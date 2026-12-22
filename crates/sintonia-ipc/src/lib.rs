@@ -4,6 +4,7 @@
 pub mod app;
 pub mod autostart;
 pub mod eq;
+pub mod look;
 pub mod mic;
 pub mod stream;
 

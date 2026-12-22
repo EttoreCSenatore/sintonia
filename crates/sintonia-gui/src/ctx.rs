@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::{gio, glib};
+use sintonia_ipc::look::{Language, Look};
 use sintonia_ipc::{Request, Response, State, call};
 
 pub struct Ctx {
@@ -21,11 +22,20 @@ pub struct Ctx {
     pub open_mic_eq: RefCell<Option<Rc<dyn Fn()>>>,
     /// The latest daemon state (the Settings dialog is built from it).
     pub last_state: RefCell<Option<State>>,
+    /// Theme and language in use.
+    pub look: Cell<Look>,
+    /// Build the window's content again (after a language change).
+    pub rebuild: RefCell<Option<Rc<dyn Fn()>>>,
+    /// Told whether the service answers, after each poll (Settings dialog).
+    pub on_service: RefCell<Option<ServiceFn>>,
+    /// Did it answer the last time?
+    pub service_up: Cell<bool>,
     /// Select an EQ target ("game", ..., "mic") in the EQ editor.
     pub select_eq: RefCell<Option<SelectFn>>,
 }
 
 pub type CtxRef = Rc<Ctx>;
+pub type ServiceFn = Rc<dyn Fn(bool)>;
 pub type SelectFn = Rc<dyn Fn(&str)>;
 
 impl Ctx {
@@ -39,6 +49,10 @@ impl Ctx {
             open_mic_eq: RefCell::new(None),
             select_eq: RefCell::new(None),
             last_state: RefCell::new(None),
+            look: Cell::new(load_look()),
+            rebuild: RefCell::new(None),
+            on_service: RefCell::new(None),
+            service_up: Cell::new(false),
         })
     }
 
@@ -67,6 +81,22 @@ impl Ctx {
                 refresh();
             }
         });
+    }
+}
+
+/// The user's theme and language. Docs screenshots do not depend on them:
+/// `SINTONIA_LANG` (en, pt-BR) picks the language there.
+fn load_look() -> Look {
+    if std::env::var_os("SINTONIA_FAKE_STATE").is_none() {
+        return Look::load();
+    }
+    let language = match std::env::var("SINTONIA_LANG").as_deref() {
+        Ok("pt-BR") => Language::PtBr,
+        _ => Language::En,
+    };
+    Look {
+        language,
+        ..Default::default()
     }
 }
 
