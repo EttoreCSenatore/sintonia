@@ -46,8 +46,9 @@ Open **Sintonia** from the app menu or click the tray icon. In your voice app (D
 ```bash
 git pull
 ./dist/install.sh
-systemctl --user restart sintoniad
 ```
+
+The script restarts the service (sound stops for a moment) and keeps your **Start with the system** and **Start minimized** choices. Then quit Sintonia from the tray and open it again to get the new window.
 
 ## Uninstall
 

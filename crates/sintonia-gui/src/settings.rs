@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use sintonia_ipc::app::LOW_BATTERY_RANGE;
-use sintonia_ipc::{AppSettings, Request, autostart};
+use sintonia_ipc::{AppPatch, Request, autostart};
 
 use crate::ctx::CtxRef;
 
@@ -61,15 +61,17 @@ fn link_row(title: &str, subtitle: &str, url: &'static str) -> adw::ActionRow {
 /// Open the Settings dialog over `parent`, on `page` (general, audio,
 /// notifications, about) if given.
 pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str>) {
+    // Without the service there is nothing real to show or change.
+    let known = ctx.last_state.borrow().is_some();
     let st = ctx.last_state.borrow().clone().unwrap_or_default();
-    let app = Rc::new(Cell::new(st.app));
+    let start_hidden = Rc::new(Cell::new(st.app.start_hidden));
+    // Each row sends only its own value.
     let send = {
-        let (ctx, app) = (ctx.clone(), app.clone());
-        Rc::new(move |change: &dyn Fn(&mut AppSettings)| {
-            let mut a = app.get();
-            change(&mut a);
-            app.set(a);
-            ctx.send(Request::SetApp { app: a });
+        let ctx = ctx.clone();
+        Rc::new(move |change: &dyn Fn(&mut AppPatch)| {
+            let mut patch = AppPatch::default();
+            change(&mut patch);
+            ctx.send(Request::SetApp { app: patch });
         })
     };
 
@@ -90,19 +92,20 @@ pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str
         st.app.start_hidden,
     );
     {
-        let (ctx, app) = (ctx.clone(), app.clone());
+        let (ctx, start_hidden) = (ctx.clone(), start_hidden.clone());
         autostart_row.connect_active_notify(move |r| {
-            if let Err(e) = autostart::set(r.is_active(), app.get().start_hidden) {
+            if let Err(e) = autostart::set(r.is_active(), start_hidden.get()) {
                 ctx.toast(&format!("{e:#}"));
                 r.set_active(autostart::is_enabled());
             }
         });
     }
     {
-        let (send, ctx) = (send.clone(), ctx.clone());
+        let (send, ctx, start_hidden) = (send.clone(), ctx.clone(), start_hidden.clone());
         hidden_row.connect_active_notify(move |r| {
             let hidden = r.is_active();
-            send(&|a| a.start_hidden = hidden);
+            start_hidden.set(hidden);
+            send(&|a| a.start_hidden = Some(hidden));
             if autostart::is_enabled()
                 && let Err(e) = autostart::set(true, hidden)
             {
@@ -112,6 +115,7 @@ pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str
     }
     startup.add(&autostart_row);
     startup.add(&hidden_row);
+    hidden_row.set_sensitive(known);
     general.add(&startup);
     let window_group = group("Window", None);
     let tray_row = switch(
@@ -123,10 +127,11 @@ pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str
         let send = send.clone();
         tray_row.connect_active_notify(move |r| {
             let on = r.is_active();
-            send(&|a| a.close_to_tray = on);
+            send(&|a| a.close_to_tray = Some(on));
         });
     }
     window_group.add(&tray_row);
+    window_group.set_sensitive(known);
     general.add(&window_group);
     dialog.add(&general);
 
@@ -150,18 +155,19 @@ pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str
         let send = send.clone();
         out_row.connect_active_notify(move |r| {
             let on = r.is_active();
-            send(&|a| a.make_default_output = on);
+            send(&|a| a.make_default_output = Some(on));
         });
     }
     {
         let send = send.clone();
         in_row.connect_active_notify(move |r| {
             let on = r.is_active();
-            send(&|a| a.make_default_input = on);
+            send(&|a| a.make_default_input = Some(on));
         });
     }
     defaults.add(&out_row);
     defaults.add(&in_row);
+    defaults.set_sensitive(known);
     audio.add(&defaults);
     dialog.add(&audio);
 
@@ -189,26 +195,27 @@ pub fn open(ctx: &CtxRef, parent: &impl IsA<gtk::Widget>, page_name: Option<&str
         low_row.connect_active_notify(move |r| {
             let on = r.is_active();
             level.set_sensitive(on);
-            send(&|a| a.notify_low_battery = on);
+            send(&|a| a.notify_low_battery = Some(on));
         });
     }
     {
         let send = send.clone();
         level.connect_value_notify(move |r| {
             let v = r.value() as u8;
-            send(&|a| a.low_battery_percent = v);
+            send(&|a| a.low_battery_percent = Some(v));
         });
     }
     {
         let send = send.clone();
         charged_row.connect_active_notify(move |r| {
             let on = r.is_active();
-            send(&|a| a.notify_charged = on);
+            send(&|a| a.notify_charged = Some(on));
         });
     }
     battery.add(&low_row);
     battery.add(&level);
     battery.add(&charged_row);
+    battery.set_sensitive(known);
     notes.add(&battery);
     dialog.add(&notes);
 

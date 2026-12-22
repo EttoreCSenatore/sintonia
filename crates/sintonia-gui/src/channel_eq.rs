@@ -65,6 +65,13 @@ impl Target {
     }
 }
 
+fn eq_of(st: &State, target: Target) -> Option<&ChannelEq> {
+    match target {
+        Target::Ch(ch) => st.eq.iter().find(|(c, _)| *c == ch).map(|(_, eq)| eq),
+        Target::Mic => Some(&st.mic_eq),
+    }
+}
+
 struct Editor {
     ctx: CtxRef,
     group: adw::PreferencesGroup,
@@ -79,6 +86,8 @@ struct Editor {
     filling: Cell<bool>,
     touched: Cell<Option<Instant>>,
     generation: Cell<u64>,
+    /// An edit waiting to be sent, for the channel it was made on.
+    pending: RefCell<Option<(Target, ChannelEq)>>,
     user_presets: RefCell<Vec<(String, ChannelEq)>>,
     enabled: adw::SwitchRow,
     preset: adw::ComboRow,
@@ -174,6 +183,7 @@ impl Editor {
         if self.filling.get() || self.ctx.updating.get() {
             return;
         }
+        self.user_picked.set(true); // don't move away from what is being edited
         {
             let mut eq = self.eq.borrow_mut();
             eq.enabled = self.enabled.is_active();
@@ -198,18 +208,61 @@ impl Editor {
 
     fn schedule_send(self: &Rc<Self>, delay: Duration) {
         self.touched.set(Some(Instant::now()));
+        *self.pending.borrow_mut() = Some((self.channel.get(), self.eq.borrow().clone()));
         let id = self.generation.get() + 1;
         self.generation.set(id);
         let me = self.clone();
         glib::timeout_add_local_once(delay, move || {
             if me.generation.get() == id {
-                let eq = me.eq.borrow().clone();
-                me.ctx.send(match me.channel.get() {
-                    Target::Ch(channel) => Request::SetEq { channel, eq },
-                    Target::Mic => Request::SetMicEq { eq },
-                });
+                me.send_pending();
             }
         });
+    }
+
+    fn send_pending(&self) {
+        let Some((target, eq)) = self.pending.borrow_mut().take() else {
+            return;
+        };
+        // Coming back to this channel must show the edit at once.
+        if let Some(st) = self.ctx.last_state.borrow_mut().as_mut() {
+            match target {
+                Target::Ch(ch) => {
+                    if let Some((_, e)) = st.eq.iter_mut().find(|(c, _)| *c == ch) {
+                        *e = eq.clone();
+                    }
+                }
+                Target::Mic => st.mic_eq = eq.clone(),
+            }
+        }
+        self.ctx.send(match target {
+            Target::Ch(channel) => Request::SetEq { channel, eq },
+            Target::Mic => Request::SetMicEq { eq },
+        });
+    }
+
+    /// The user picked another channel: finish the edit on the old one, then
+    /// show the new one's EQ right away, so nothing crosses over.
+    fn switch_to(self: &Rc<Self>, target: Target) {
+        // Numbers typed but not confirmed yet count as edits.
+        self.preamp.update();
+        for r in &self.bands {
+            for s in [&r.freq, &r.gain, &r.q] {
+                s.update();
+            }
+        }
+        self.send_pending();
+        self.channel.set(target);
+        self.touched.set(None); // take the next state as-is
+        let eq = self
+            .ctx
+            .last_state
+            .borrow()
+            .as_ref()
+            .and_then(|st| eq_of(st, target).cloned());
+        if let Some(eq) = eq {
+            *self.eq.borrow_mut() = eq;
+            self.fill();
+        }
     }
 
     fn load(self: &Rc<Self>, eq: ChannelEq) {
@@ -300,12 +353,8 @@ impl Editor {
         if self.touched.get().is_some_and(|t| t.elapsed() < GRACE) {
             return;
         }
-        let eq = match self.channel.get() {
-            Target::Ch(ch) => match st.eq.iter().find(|(c, _)| *c == ch) {
-                Some((_, eq)) => eq,
-                None => return,
-            },
-            Target::Mic => &st.mic_eq,
+        let Some(eq) = eq_of(st, self.channel.get()) else {
+            return;
         };
         if *eq != *self.eq.borrow() {
             *self.eq.borrow_mut() = eq.clone();
@@ -388,6 +437,11 @@ impl Editor {
 
 /// Add the channel EQ groups to `page`; returns its updater.
 pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
+    let ed = build_editor(ctx, page);
+    Box::new(move |st: &State| ed.update(st))
+}
+
+fn build_editor(ctx: &CtxRef, page: &adw::PreferencesPage) -> Rc<Editor> {
     // Title, status and target picker; the EQ rows go in `main` below.
     // (Non-row widgets always go below a group's list, hence two groups.)
     let head = adw::PreferencesGroup::new();
@@ -501,6 +555,7 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
         filling: Cell::new(false),
         touched: Cell::new(None),
         generation: Cell::new(0),
+        pending: RefCell::new(None),
         user_presets: RefCell::new(Vec::new()),
         enabled,
         preset,
@@ -566,11 +621,17 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
         picker.connect_active_name_notify(move |g| {
             let Some(ed) = weak.upgrade() else { return };
             if let Some(ch) = g.active_name().and_then(|n| Target::parse(&n)) {
-                if !ed.auto_switching.get() {
-                    ed.user_picked.set(true);
+                if ch == ed.channel.get() {
+                    return;
                 }
-                ed.channel.set(ch);
-                ed.touched.set(None); // take the next state as-is
+                if ed.auto_switching.get() {
+                    // Called from update(), which then loads the EQ itself.
+                    ed.channel.set(ch);
+                    ed.touched.set(None);
+                    return;
+                }
+                ed.user_picked.set(true);
+                ed.switch_to(ch);
                 if let Some(refresh) = ed.ctx.refresh.borrow().clone() {
                     refresh();
                 }
@@ -667,5 +728,58 @@ pub fn build(ctx: &CtxRef, page: &adw::PreferencesPage) -> Updater {
             picker.set_active_name(Some(name));
         }));
     }
-    Box::new(move |st: &State| ed.update(st))
+    ed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sintonia_ipc::{Response, call};
+
+    fn state() -> State {
+        match call(&Request::GetState).unwrap() {
+            Response::State(s) => s,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn run_for(ms: u64) {
+        let end = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < end {
+            while glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Talks to the service on XDG_RUNTIME_DIR and changes its EQ, so it only
+    /// runs from the isolated test script.
+    #[test]
+    #[ignore = "run by scripts/teste-integracao.sh"]
+    fn an_edit_stays_on_its_channel() {
+        assert!(std::env::var_os("SINTONIA_ISOLATED").is_some());
+        adw::init().expect("a display");
+        let ctx = crate::ctx::Ctx::new(adw::ToastOverlay::new());
+        let ed = build_editor(&ctx, &adw::PreferencesPage::new());
+        let st = state();
+        ed.update(&st);
+        *ctx.last_state.borrow_mut() = Some(st);
+        // By hand: it may have opened on a channel where something plays.
+        ed.picker.set_active_name(Some("game"));
+        // Edit Game, type another number without confirming it, and go to
+        // Chat before the edit is sent.
+        ed.bands[0].on.set_active(true);
+        ed.bands[0].gain.set_value(5.0);
+        ed.bands[1].gain.set_text("7");
+        ed.picker.set_active_name(Some("chat"));
+        assert_eq!(ed.bands[0].gain.value(), 0.0, "Chat's own EQ is shown");
+        run_for(600);
+        let st = state();
+        let game = eq_of(&st, Target::Ch(Channel::Game)).unwrap();
+        let chat = eq_of(&st, Target::Ch(Channel::Chat)).unwrap();
+        assert_eq!((game.bands[0].gain, game.bands[1].gain), (5.0, 7.0));
+        assert_eq!(*chat, ChannelEq::default());
+        // Back to Game: the edit is there.
+        ed.picker.set_active_name(Some("game"));
+        assert_eq!(ed.bands[0].gain.value(), 5.0);
+    }
 }

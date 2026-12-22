@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::glib;
 use sintonia_ipc::mic::{GAIN_RANGE, MIC_SOURCE};
-use sintonia_ipc::{MicSettings, Request, State};
+use sintonia_ipc::{MicPatch, Request, State};
 
 use crate::ctx::CtxRef;
 use crate::pages::Updater;
@@ -18,6 +18,8 @@ use crate::pages::Updater;
 const GRACE: Duration = Duration::from_millis(1500);
 /// Meter scale: -80 dBFS .. 0 dBFS (low enough to show room noise).
 const FLOOR_DB: f64 = -80.0;
+
+type SetSwitch = fn(&mut MicPatch, bool);
 
 /// A level meter fed by `pw-record` on a worker thread while it runs.
 struct Meter {
@@ -223,41 +225,40 @@ pub fn page(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
     page.add(&proc);
 
     let touched: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
-    let read = {
-        let (enabled, noise, keyboard, agc, high_pass, gain) = (
-            enabled.clone(),
-            noise.clone(),
-            keyboard.clone(),
-            agc.clone(),
-            high_pass.clone(),
-            gain.clone(),
-        );
-        move || MicSettings {
-            enabled: enabled.is_active(),
-            noise_suppression: noise.is_active(),
-            keyboard_suppression: keyboard.is_active(),
-            auto_gain: agc.is_active(),
-            high_pass: high_pass.is_active(),
-            gain_db: gain.value() as f32,
-        }
-    };
+    // Each control sends only its own value.
     let send = {
         let (ctx, touched) = (ctx.clone(), touched.clone());
-        Rc::new(move || {
+        Rc::new(move |patch: MicPatch| {
             if ctx.updating.get() {
                 return;
             }
             touched.set(Some(Instant::now()));
-            ctx.send(Request::SetMic { mic: read() });
+            ctx.send(Request::SetMic { mic: patch });
         })
     };
-    for r in [&enabled, &noise, &keyboard, &agc, &high_pass] {
+    let switches: [(&adw::SwitchRow, SetSwitch); 5] = [
+        (&enabled, |p, on| p.enabled = Some(on)),
+        (&noise, |p, on| p.noise_suppression = Some(on)),
+        (&keyboard, |p, on| p.keyboard_suppression = Some(on)),
+        (&agc, |p, on| p.auto_gain = Some(on)),
+        (&high_pass, |p, on| p.high_pass = Some(on)),
+    ];
+    for (row, set) in switches {
         let send = send.clone();
-        r.connect_active_notify(move |_| send());
+        row.connect_active_notify(move |r| {
+            let mut patch = MicPatch::default();
+            set(&mut patch, r.is_active());
+            send(patch);
+        });
     }
     {
         let send = send.clone();
-        gain.connect_value_notify(move |_| send());
+        gain.connect_value_notify(move |r| {
+            send(MicPatch {
+                gain_db: Some(r.value() as f32),
+                ..Default::default()
+            })
+        });
     }
     {
         let ctx = ctx.clone();

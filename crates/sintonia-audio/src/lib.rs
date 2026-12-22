@@ -416,16 +416,31 @@ impl Mixer {
             return Ok(false);
         }
         let ch = Channel::Game;
+        let result = self.rebuild_game(on, game_eq);
+        if result.is_err() {
+            // Without Game the mixer is not `healthy`, so the daemon starts
+            // all channels again instead of leaving Game missing.
+            self.stop_chain(ch);
+        }
+        result.map(|()| true)
+    }
+
+    fn stop_chain(&mut self, ch: Channel) {
+        if let Some(mut old) = self.chains.remove(&ch) {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+    }
+
+    fn rebuild_game(&mut self, on: bool, game_eq: &ChannelEq) -> Result<()> {
+        let ch = Channel::Game;
         let (volume, mute) = channel_volume(ch).unwrap_or((100, false));
         let moved: Vec<u32> = streams()?
             .into_iter()
             .filter(|s| s.channel == Some(ch))
             .map(|s| s.index)
             .collect();
-        if let Some(mut old) = self.chains.remove(&ch) {
-            let _ = old.child.kill();
-            let _ = old.child.wait();
-        }
+        self.stop_chain(ch);
         self.surround = on;
         let chain = self.spawn_chain(ch, game_eq)?;
         self.chains.insert(ch, chain);
@@ -435,14 +450,16 @@ impl Mixer {
         for index in moved {
             let _ = move_stream(index, ch); // the app may have stopped meanwhile
         }
-        Ok(true)
+        Ok(())
     }
 
-    /// True while every filter-chain child is alive.
+    /// True while every channel has a filter-chain child and it is alive.
     pub fn healthy(&mut self) -> bool {
-        self.chains
-            .values_mut()
-            .all(|c| matches!(c.child.try_wait(), Ok(None)))
+        Channel::ALL.iter().all(|ch| {
+            self.chains
+                .get_mut(ch)
+                .is_some_and(|c| matches!(c.child.try_wait(), Ok(None)))
+        })
     }
 }
 
@@ -629,27 +646,41 @@ pub fn move_stream(index: u32, ch: Channel) -> Result<()> {
     pactl(&["move-sink-input", &index.to_string(), &sink_name(ch)]).map(drop)
 }
 
-/// Spawn `pactl subscribe`; calls `on_new` with each new sink-input index.
-pub fn watch_new_streams(mut on_new: impl FnMut(u32) + Send + 'static) -> Result<()> {
+/// Call `on_new` with the index of each new sink-input, for as long as the
+/// daemon runs. `pactl subscribe` ends when the sound server restarts, so it
+/// is started again; apps that began playing in between are reported too.
+pub fn watch_new_streams(mut on_new: impl FnMut(u32) + Send + 'static) {
     use std::io::{BufRead, BufReader};
-    let mut child = Command::new("pactl")
-        .arg("subscribe")
-        .stdout(Stdio::piped())
-        .spawn()
-        .context("running pactl subscribe")?;
-    let stdout = child.stdout.take().context("no stdout")?;
     std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            // Event 'new' on sink-input #123
-            if let Some(rest) = line.strip_prefix("Event 'new' on sink-input #")
-                && let Ok(idx) = rest.trim().parse()
-            {
-                on_new(idx);
+        let mut first = true;
+        loop {
+            let child = Command::new("pactl")
+                .arg("subscribe")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            if let Ok(mut child) = child {
+                if !std::mem::take(&mut first) {
+                    for s in streams().unwrap_or_default() {
+                        on_new(s.index);
+                    }
+                }
+                if let Some(out) = child.stdout.take() {
+                    for line in BufReader::new(out).lines().map_while(Result::ok) {
+                        // Event 'new' on sink-input #123
+                        if let Some(rest) = line.strip_prefix("Event 'new' on sink-input #")
+                            && let Ok(idx) = rest.trim().parse()
+                        {
+                            on_new(idx);
+                        }
+                    }
+                }
+                let _ = child.kill();
+                let _ = child.wait();
             }
+            std::thread::sleep(std::time::Duration::from_secs(1));
         }
-        let _ = child.wait();
     });
-    Ok(())
 }
 
 /// Map the wheel (game, chat; 0..=100 each) to per-channel output levels.
@@ -683,6 +714,21 @@ mod tests {
         // preamp -4.9 dB
         assert!(conf.contains("\"Mult\" = 0.568853"));
         assert!(!conf.contains("inputs = ["));
+    }
+
+    #[test]
+    fn a_missing_channel_is_not_healthy() {
+        let chain = || Chain {
+            child: Command::new("sleep").arg("30").spawn().unwrap(),
+        };
+        let mut m = Mixer {
+            chains: Channel::ALL.into_iter().map(|c| (c, chain())).collect(),
+            surround: false,
+            headset_sink: "x".into(),
+        };
+        assert!(m.healthy());
+        m.stop_chain(Channel::Game);
+        assert!(!m.healthy());
     }
 
     #[test]

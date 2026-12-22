@@ -21,7 +21,7 @@ jobs:
     container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
     steps:
       - name: Dependências do sistema
-        run: dnf -y -q install cargo clippy rustfmt gcc git gtk4-devel libadwaita-devel
+        run: dnf -y -q install cargo clippy rustfmt gcc git gtk4-devel libadwaita-devel pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils libmysofa dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -29,6 +29,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo build --locked
+      - name: Integração (serviço de verdade num PipeWire isolado)
+        run: SINTONIA_SEM_BWRAP=1 GDK_BACKEND=x11 xvfb-run -a scripts/teste-integracao.sh
       - run: cargo build --locked --release
       - name: Fumaça do binário
         run: ./target/release/sintonia --version

@@ -67,6 +67,48 @@ impl MicSettings {
     }
 }
 
+/// A change to [`MicSettings`]: only the fields that are set. Clients send just
+/// what the user touched, so a stale view never overwrites the rest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MicPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub noise_suppression: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyboard_suppression: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_gain: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub high_pass: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gain_db: Option<f32>,
+}
+
+impl MicPatch {
+    pub fn apply(self, s: &mut MicSettings) {
+        if let Some(v) = self.enabled {
+            s.enabled = v;
+        }
+        if let Some(v) = self.noise_suppression {
+            s.noise_suppression = v;
+        }
+        if let Some(v) = self.keyboard_suppression {
+            s.keyboard_suppression = v;
+        }
+        if let Some(v) = self.auto_gain {
+            s.auto_gain = v;
+        }
+        if let Some(v) = self.high_pass {
+            s.high_pass = v;
+        }
+        if let Some(v) = self.gain_db {
+            s.gain_db = v;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
