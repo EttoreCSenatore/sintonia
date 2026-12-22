@@ -18,7 +18,7 @@ A roda do headset equilibra Game e Chat: girando para Chat, o Game abaixa, e o c
 
 ## Tocando agora
 
-Lista os apps que estão tocando e em qual canal. Escolha outro canal para mover o app na hora; **Sempre** cria uma [regra](roteamento.md) para ele.
+Lista os apps que estão tocando e em qual canal. Escolha outro canal para mover o app na hora; **Sempre** cria uma [regra](roteamento.md) para ele. **Fora do Sintonia** indica um app que toca em outra saída.
 
 ## Áudio espacial
 

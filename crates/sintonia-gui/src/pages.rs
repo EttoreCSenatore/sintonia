@@ -237,10 +237,17 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
             let row = adw::ActionRow::new();
             row.set_title(&glib::markup_escape_text(&s.app));
             let mut names = channel_names();
-            names.push(tr("Other output"));
+            // Only says where the app is now: not a place to send it to.
+            if s.channel.is_none() {
+                names.push(tr("Outside Sintonia"));
+            }
             let drop = gtk::DropDown::from_strings(&names);
             drop.set_valign(gtk::Align::Center);
-            drop.set_selected(s.channel.map(channel_index).unwrap_or(4));
+            drop.set_selected(
+                s.channel
+                    .map(channel_index)
+                    .unwrap_or(Channel::ALL.len() as u32),
+            );
             let index = s.index;
             {
                 let ctx = ctx.clone();
@@ -270,6 +277,13 @@ pub fn mixer(ctx: &CtxRef) -> (adw::PreferencesPage, Updater) {
                             &[("app", &app), ("channel", &ch.title())],
                         ));
                     }
+                });
+            }
+            always.set_sensitive(s.channel.is_some());
+            {
+                let always = always.clone();
+                drop.connect_selected_notify(move |d| {
+                    always.set_sensitive((d.selected() as usize) < Channel::ALL.len());
                 });
             }
             row.add_suffix(&drop);

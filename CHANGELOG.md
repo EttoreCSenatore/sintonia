@@ -4,6 +4,16 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-22
+
+### Added / Adicionado
+- A low-battery warning when the headset is turned on already low. / Aviso de bateria baixa quando o headset é ligado já com pouca carga.
+
+### Fixed / Corrigido
+- Fast turns of the ChatMix wheel go straight to the newest position instead of catching up step by step. / Giros rápidos da roda ChatMix vão direto para a posição mais nova, em vez de passar por cada passo.
+- If the service hangs, the window says so instead of freezing its values, and Start in Settings restarts it. / Se o serviço travar, a janela avisa em vez de parar de atualizar, e Iniciar nas Configurações o reinicia.
+- "Other output" no longer shows as a choice that does nothing: "Outside Sintonia" appears only for apps playing elsewhere. / "Outra saída" não aparece mais como opção sem efeito: "Fora do Sintonia" aparece só para apps que tocam em outro lugar.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added / Adicionado

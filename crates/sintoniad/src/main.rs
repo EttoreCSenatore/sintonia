@@ -94,6 +94,7 @@ fn main() -> Result<()> {
 
 fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
     let mut last_error = String::new();
+    let wheel = wheel_thread();
     loop {
         let mut headset = match Headset::open_first() {
             Ok(h) => h,
@@ -141,7 +142,7 @@ fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
             }
         }
 
-        run_device(&shared, &mut headset, &rx);
+        run_device(&shared, &mut headset, &rx, &wheel);
         log("headset dongle disconnected");
         let mut s = shared.lock().unwrap();
         s.device = None;
@@ -167,11 +168,22 @@ fn spawn_reader(mut reader: sintonia_device::HeadsetReader, tx: Sender<DevMsg>) 
     });
 }
 
-fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) {
+fn run_device(
+    shared: &SharedRef,
+    headset: &mut Headset,
+    rx: &Receiver<DevMsg>,
+    wheel: &Sender<(u8, u8)>,
+) {
     let poll = Duration::from_millis(shared.lock().unwrap().config.poll_ms.max(50));
     let mut next_poll = Instant::now();
     let mut was_connected = false;
     let mut last_wheel: Option<(u8, u8)> = None;
+    let mut battery = BatteryWatch::default();
+    let mut turned = |now: (u8, u8)| {
+        if last_wheel.replace(now) != Some(now) {
+            let _ = wheel.send(now);
+        }
+    };
     loop {
         if Instant::now() >= next_poll {
             if headset.request_status().is_err() {
@@ -205,12 +217,18 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
                     }
                 }
                 was_connected = status.connected;
-                apply_wheel(&mut last_wheel, (status.chatmix_game, status.chatmix_chat));
-                let previous = shared.lock().unwrap().status.replace(status);
-                notify_battery(previous, status, &shared.lock().unwrap().config.app);
+                turned((status.chatmix_game, status.chatmix_chat));
+                let app = {
+                    let mut g = shared.lock().unwrap();
+                    g.status = Some(status);
+                    g.config.app
+                };
+                if let Some(alert) = battery.next(status, &app) {
+                    notify_battery(alert, status.battery);
+                }
             }
             DevMsg::Report(Report::ChatMix { game, chat }) => {
-                apply_wheel(&mut last_wheel, (game, chat));
+                turned((game, chat));
                 if let Some(s) = shared.lock().unwrap().status.as_mut() {
                     s.chatmix_game = game;
                     s.chatmix_chat = chat;
@@ -221,56 +239,88 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
     }
 }
 
-/// Desktop notifications for low battery and a finished charge.
-fn notify_battery(previous: Option<Status>, now: Status, app: &sintonia_ipc::AppSettings) {
-    let Some(before) = previous else { return };
-    if !now.connected || !before.connected {
-        return;
-    }
-    let pt = || Look::load().language.resolve() == Language::PtBr;
-    let crossed = |limit: u8| before.battery > limit && now.battery <= limit;
-    let low = app.low_battery_percent;
-    let message = if app.notify_low_battery && !now.charging && (crossed(low) || crossed(5)) {
-        let text = if pt() {
-            format!("Bateria do headset em {}%", now.battery)
-        } else {
-            format!("Headset battery at {}%", now.battery)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BatteryAlert {
+    Low,
+    Charged,
+}
+
+/// Decides when the battery deserves a notification.
+#[derive(Default)]
+struct BatteryWatch {
+    previous: Option<Status>,
+    /// Status replies in a row with the headset on.
+    on_for: u32,
+}
+
+impl BatteryWatch {
+    /// Replies (about one a second) after turn-on before its battery level
+    /// is trusted.
+    const SETTLE: u32 = 3;
+
+    fn next(&mut self, now: Status, app: &sintonia_ipc::AppSettings) -> Option<BatteryAlert> {
+        let before = self.previous.replace(now);
+        if !now.connected {
+            self.on_for = 0;
+            return None;
+        }
+        self.on_for = self.on_for.saturating_add(1);
+        let low = app.low_battery_percent;
+        let is_low = match self.on_for.cmp(&Self::SETTLE) {
+            std::cmp::Ordering::Less => return None,
+            // Turned on with little battery left.
+            std::cmp::Ordering::Equal => now.battery <= low,
+            std::cmp::Ordering::Greater => {
+                before.is_some_and(|b| [low, 5].iter().any(|l| b.battery > *l && now.battery <= *l))
+            }
         };
-        Some((text, "critical"))
-    } else if app.notify_charged && now.charging && now.battery == 100 && before.battery < 100 {
-        let text = if pt() {
-            "Headset com carga completa"
-        } else {
-            "Headset fully charged"
-        };
-        Some((text.to_owned(), "normal"))
-    } else {
-        None
-    };
-    if let Some((text, urgency)) = message {
-        let _ = std::process::Command::new("notify-send")
-            .args([
-                "-a",
-                "Sintonia",
-                "-i",
-                "audio-headset",
-                "-u",
-                urgency,
-                "Sintonia",
-                &text,
-            ])
-            .spawn();
+        if is_low && !now.charging && app.notify_low_battery {
+            return Some(BatteryAlert::Low);
+        }
+        let filled = now.charging && now.battery == 100;
+        (self.on_for > Self::SETTLE
+            && filled
+            && before.is_some_and(|b| b.battery < 100)
+            && app.notify_charged)
+            .then_some(BatteryAlert::Charged)
     }
 }
 
-fn apply_wheel(last: &mut Option<(u8, u8)>, wheel: (u8, u8)) {
-    if *last == Some(wheel) {
-        return;
+fn notify_battery(alert: BatteryAlert, battery: u8) {
+    let pt = Look::load().language.resolve() == Language::PtBr;
+    let (text, urgency) = match alert {
+        BatteryAlert::Low if pt => (format!("Bateria do headset em {battery}%"), "critical"),
+        BatteryAlert::Low => (format!("Headset battery at {battery}%"), "critical"),
+        BatteryAlert::Charged if pt => ("Headset com carga completa".to_owned(), "normal"),
+        BatteryAlert::Charged => ("Headset fully charged".to_owned(), "normal"),
+    };
+    let child = std::process::Command::new("notify-send")
+        .args(["-a", "Sintonia", "-i", "audio-headset", "-u", urgency])
+        .args(["Sintonia", &text])
+        .spawn();
+    if let Ok(mut child) = child {
+        thread::spawn(move || child.wait()); // or it stays as a zombie
     }
-    *last = Some(wheel);
-    if let Err(e) = audio::set_wheel(&audio::wheel_levels(wheel.0, wheel.1)) {
-        log(format!("cannot apply ChatMix: {e:#}"));
-    }
+}
+
+/// Applies the ChatMix wheel. Each change runs a few commands, so on its own
+/// thread, and positions passed in the meantime are skipped.
+fn wheel_thread() -> Sender<(u8, u8)> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        while let Some((game, chat)) = latest(&rx) {
+            if let Err(e) = audio::set_wheel(&audio::wheel_levels(game, chat)) {
+                log(format!("cannot apply ChatMix: {e:#}"));
+            }
+        }
+    });
+    tx
+}
+
+/// Wait for a value, then take the newest one queued. None: no more senders.
+fn latest<T>(rx: &Receiver<T>) -> Option<T> {
+    let first = rx.recv().ok()?;
+    Some(rx.try_iter().last().unwrap_or(first))
 }
 
 // ----------------------------------------------------------------- audio
@@ -934,4 +984,70 @@ fn state(shared: &SharedRef) -> State {
         state.streams = audio::streams().unwrap_or_default();
     }
     state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(battery: u8, connected: bool, charging: bool) -> Status {
+        Status {
+            connected,
+            charging,
+            battery,
+            chatmix_game: 100,
+            chatmix_chat: 100,
+        }
+    }
+
+    /// Alerts for a sequence of statuses, with the default settings (15 %).
+    fn alerts(seq: &[Status]) -> Vec<BatteryAlert> {
+        let mut w = BatteryWatch::default();
+        let app = Default::default();
+        seq.iter().filter_map(|s| w.next(*s, &app)).collect()
+    }
+
+    #[test]
+    fn warns_when_turned_on_with_little_battery() {
+        let on = status(10, true, false);
+        assert_eq!(alerts(&[on; 10]), [BatteryAlert::Low]);
+        // Again the next time it is turned on, not while it stays on.
+        let off = status(0, false, false);
+        assert_eq!(alerts(&[on, on, on, on, off, on, on, on, on]).len(), 2);
+        // Enough battery, charging, or a wrong first reading: nothing.
+        assert!(alerts(&[status(80, true, false); 5]).is_empty());
+        assert!(alerts(&[status(10, true, true); 5]).is_empty());
+        let good = status(80, true, false);
+        assert!(alerts(&[status(0, true, false), good, good, good, good]).is_empty());
+    }
+
+    #[test]
+    fn warns_when_a_level_is_crossed_and_when_charged() {
+        let run = |levels: &[u8], charging| {
+            let seq: Vec<_> = levels.iter().map(|b| status(*b, true, charging)).collect();
+            alerts(&seq)
+        };
+        assert_eq!(run(&[20, 20, 20, 16, 15, 14, 6, 5, 4], false).len(), 2);
+        assert_eq!(
+            run(&[98, 98, 98, 99, 100, 100], true),
+            [BatteryAlert::Charged]
+        );
+        let mut w = BatteryWatch::default();
+        let quiet = sintonia_ipc::AppSettings {
+            notify_low_battery: false,
+            ..Default::default()
+        };
+        assert!((0..5).all(|_| w.next(status(3, true, false), &quiet).is_none()));
+    }
+
+    #[test]
+    fn a_fast_wheel_skips_to_the_newest_position() {
+        let (tx, rx) = mpsc::channel();
+        for v in 0..50 {
+            tx.send(v).unwrap();
+        }
+        assert_eq!(latest(&rx), Some(49));
+        drop(tx);
+        assert_eq!(latest(&rx), None);
+    }
 }

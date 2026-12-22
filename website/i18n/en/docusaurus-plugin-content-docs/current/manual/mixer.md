@@ -18,7 +18,7 @@ The headset's wheel balances Game and Chat: turning it towards Chat lowers Game,
 
 ## Playing now
 
-Lists the apps that are playing and their channel. Pick another channel to move an app now; **Always** creates a [rule](roteamento.md) for it.
+Lists the apps that are playing and their channel. Pick another channel to move an app now; **Always** creates a [rule](roteamento.md) for it. **Outside Sintonia** marks an app playing on another output.
 
 ## Spatial audio
 

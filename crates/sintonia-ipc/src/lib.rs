@@ -8,9 +8,10 @@ pub mod look;
 pub mod mic;
 pub mod stream;
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub use app::{AppPatch, AppSettings};
 pub use eq::{Band, ChannelEq, FilterKind};
@@ -207,19 +208,57 @@ pub fn socket_path() -> PathBuf {
     dir.join("sintonia.sock")
 }
 
+/// Longest wait for a reply. Starting the channels or the mic can keep the
+/// daemon busy for several seconds; past this it is stuck.
+const STATE_TIMEOUT: Duration = Duration::from_secs(10);
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Error text of a call that got no reply in time.
+pub const NO_ANSWER: &str = "the service did not answer in time";
+
 /// Send one request to the daemon and wait for the reply.
 pub fn call(request: &Request) -> anyhow::Result<Response> {
-    let path = socket_path();
-    let mut stream = UnixStream::connect(&path).map_err(|e| {
+    let timeout = match request {
+        Request::GetState => STATE_TIMEOUT,
+        _ => CHANGE_TIMEOUT,
+    };
+    call_at(&socket_path(), request, timeout)
+}
+
+fn call_at(path: &Path, request: &Request, timeout: Duration) -> anyhow::Result<Response> {
+    let mut stream = UnixStream::connect(path).map_err(|e| {
         anyhow::anyhow!(
             "cannot reach sintoniad at {}: {e} (is the daemon running?)",
             path.display()
         )
     })?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
     let mut line = serde_json::to_string(request)?;
     line.push('\n');
-    stream.write_all(line.as_bytes())?;
     let mut reply = String::new();
-    BufReader::new(stream).read_line(&mut reply)?;
+    stream
+        .write_all(line.as_bytes())
+        .and_then(|()| BufReader::new(stream).read_line(&mut reply))
+        .map_err(|e| match e.kind() {
+            ErrorKind::WouldBlock | ErrorKind::TimedOut => anyhow::anyhow!(NO_ANSWER),
+            _ => e.into(),
+        })?;
     Ok(serde_json::from_str(&reply)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stuck_service_does_not_block_the_caller() {
+        let path = std::env::temp_dir().join(format!("sintonia-test-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        // Accepts connections (in its backlog) and never answers.
+        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let result = call_at(&path, &Request::GetState, Duration::from_millis(100));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(result.unwrap_err().to_string(), NO_ANSWER);
+    }
 }

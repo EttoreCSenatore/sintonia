@@ -1,6 +1,10 @@
 //! Brazilian Portuguese: (English text in the code, translation).
 
 pub const PT_BR: &[(&str, &str)] = &[
+    (
+        "the service did not answer in time",
+        "o serviço não respondeu a tempo",
+    ),
     ("Mixer", "Mixer"),
     ("Headset", "Headset"),
     ("Mic", "Microfone"),
@@ -68,7 +72,7 @@ pub const PT_BR: &[(&str, &str)] = &[
     ),
     ("On: Game is a 7.1 output", "Ligado: o Game é uma saída 7.1"),
     ("Wheel lowers it to {level}%", "A roda abaixa para {level}%"),
-    ("Other output", "Outra saída"),
+    ("Outside Sintonia", "Fora do Sintonia"),
     ("Always", "Sempre"),
     (
         "Always send this app to the selected channel",

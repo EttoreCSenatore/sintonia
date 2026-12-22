@@ -66,10 +66,10 @@ pub fn set(on: bool, hidden: bool) -> Result<()> {
     Ok(())
 }
 
-/// Start the service now (it stays enabled or disabled as it was).
+/// Start the service now, or restart it if it is stuck (it stays enabled or disabled as it was).
 pub fn start_service() -> Result<()> {
     let out = Command::new("systemctl")
-        .args(["--user", "start", SERVICE])
+        .args(["--user", "restart", SERVICE])
         .output()
         .context("running systemctl --user")?;
     if !out.status.success() {

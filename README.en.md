@@ -4,7 +4,7 @@
 
 A Linux app for the **SteelSeries Arctis Nova 7** wireless headset, which has no official Linux software. It does what SteelSeries GG and Sonar do on Windows, and a bit more. Written in Rust, with audio through PipeWire. Free software (AGPL-3.0-or-later), not affiliated with SteelSeries.
 
-**State:** v0.8.0, tested on the Nova 7 (`1038:22a1`, firmware 2.31) with PipeWire 1.6 on KDE Plasma.
+**State:** v0.8.1, tested on the Nova 7 (`1038:22a1`, firmware 2.31) with PipeWire 1.6 on KDE Plasma.
 
 ![The Mixer page](website/static/img/screenshots/mixer.png)
 
