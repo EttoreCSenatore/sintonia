@@ -33,7 +33,8 @@ Status: ✅ feito · 🔬 feito, falta conferir no headset · ⏳ próximo · �
 - ✅ Janela GTK4 / libadwaita: páginas Mixer, Headset, Mic, Equalizador, Roteamento
 - ✅ Ícone na bandeja (StatusNotifierItem, funciona no KDE): bateria, ícone de bateria baixa, abrir/sair
 - ✅ Notificações: bateria baixa (15 %, 5 %), carga completa
-- ✅ Configurações no estilo do OMEN Gaming Hub: iniciar com o sistema, iniciar minimizado, bandeja, dispositivos padrão, avisos de bateria, Sobre (v0.7)
+- ✅ Tema claro/escuro, app em português e inglês, estado do serviço nas Configurações, no modelo do [OMEN Space](https://github.com/omenspace/omen-space) (v0.8)
+- ✅ Configurações: iniciar com o sistema, iniciar minimizado, bandeja, dispositivos padrão, avisos de bateria, Sobre (v0.7)
 - 📋 Mudo rápido e leitura da roda no menu da bandeja; avisos de headset ligado/desligado
 
 ## S3 — EQ do Sonar (v0.3)

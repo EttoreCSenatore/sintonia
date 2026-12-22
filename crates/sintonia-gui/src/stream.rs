@@ -9,6 +9,7 @@ use adw::prelude::*;
 use sintonia_ipc::{Channel, LevelPatch, Request, State, StreamLevel, StreamPatch};
 
 use crate::ctx::CtxRef;
+use crate::i18n::{tr, trf};
 use crate::pages::Updater;
 
 const GRACE: Duration = Duration::from_millis(1500);
@@ -32,7 +33,7 @@ impl LevelRow {
         scale.add_mark(100.0, gtk::PositionType::Bottom, None);
         let mute = gtk::ToggleButton::new();
         mute.set_valign(gtk::Align::Center);
-        mute.set_tooltip_text(Some("Mute on stream"));
+        mute.set_tooltip_text(Some(tr("Mute on stream")));
         mute.add_css_class("flat");
         row.add_suffix(&scale);
         row.add_suffix(&mute);
@@ -60,9 +61,9 @@ fn style_mute(mute: &gtk::ToggleButton, scale: &gtk::Scale) {
 
 pub fn group(ctx: &CtxRef) -> (adw::PreferencesGroup, Updater) {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Streamer mode");
+    group.set_title(tr("Streamer mode"));
     group.set_description(Some(
-        "A second mix for OBS: in OBS, add an Audio Input Capture of “Sintonia Stream”. Its volumes are separate from yours, and your EQ, surround and the ChatMix wheel don’t reach the stream.",
+        tr("A second mix for OBS: in OBS, add an Audio Input Capture of “Sintonia Stream”. Its volumes are separate from yours, and your EQ, surround and the ChatMix wheel don’t reach the stream."),
     ));
     let enabled = adw::SwitchRow::new();
     enabled.set_title("Sintonia Stream");
@@ -71,7 +72,7 @@ pub fn group(ctx: &CtxRef) -> (adw::PreferencesGroup, Updater) {
         .into_iter()
         .map(|ch| (ch, LevelRow::new(ch.title())))
         .collect();
-    let mic = LevelRow::new("Mic");
+    let mic = LevelRow::new(tr("Mic"));
     mic.row.set_subtitle("Sintonia Mic");
     for (_, r) in &channels {
         group.add(&r.row);
@@ -130,10 +131,10 @@ pub fn group(ctx: &CtxRef) -> (adw::PreferencesGroup, Updater) {
         let (enabled, channels, mic) = &*rows;
         let s = &st.stream;
         enabled.set_subtitle(&match (s.enabled, st.stream_running, &st.stream_error) {
-            (false, _, _) => "Off".to_owned(),
-            (true, true, _) => "On: record “Sintonia Stream” in OBS".to_owned(),
-            (true, false, Some(e)) => format!("Not running: {e}"),
-            (true, false, None) => "Starting…".to_owned(),
+            (false, _, _) => tr("Off").to_owned(),
+            (true, true, _) => tr("On: record “Sintonia Stream” in OBS").to_owned(),
+            (true, false, Some(e)) => trf("Not running: {error}", &[("error", &tr(e))]),
+            (true, false, None) => tr("Starting…").to_owned(),
         });
         for (_, r) in channels {
             r.row.set_sensitive(s.enabled);

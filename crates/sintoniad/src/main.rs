@@ -15,6 +15,7 @@ use anyhow::Result;
 use config::{Config, Route};
 use sintonia_audio as audio;
 use sintonia_device::{Headset, Report, Setting, Status};
+use sintonia_ipc::look::{Language, Look};
 use sintonia_ipc::{Channel, ChannelState, Request, Response, State};
 
 #[derive(Default)]
@@ -226,12 +227,23 @@ fn notify_battery(previous: Option<Status>, now: Status, app: &sintonia_ipc::App
     if !now.connected || !before.connected {
         return;
     }
+    let pt = || Look::load().language.resolve() == Language::PtBr;
     let crossed = |limit: u8| before.battery > limit && now.battery <= limit;
     let low = app.low_battery_percent;
     let message = if app.notify_low_battery && !now.charging && (crossed(low) || crossed(5)) {
-        Some((format!("Headset battery at {}%", now.battery), "critical"))
+        let text = if pt() {
+            format!("Bateria do headset em {}%", now.battery)
+        } else {
+            format!("Headset battery at {}%", now.battery)
+        };
+        Some((text, "critical"))
     } else if app.notify_charged && now.charging && now.battery == 100 && before.battery < 100 {
-        Some(("Headset fully charged".to_owned(), "normal"))
+        let text = if pt() {
+            "Headset com carga completa"
+        } else {
+            "Headset fully charged"
+        };
+        Some((text.to_owned(), "normal"))
     } else {
         None
     };

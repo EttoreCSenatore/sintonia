@@ -6,7 +6,7 @@ sidebar_position: 5
 
 # Roteamento
 
-![A página Routing](/img/screenshots/routing.png)
+![A página Roteamento](/img/screenshots/pt/routing.png)
 
 Regras mandam cada app para o seu canal assim que ele começa a tocar. Uma regra é um trecho do nome do app e um canal; a primeira regra que combina vence.
 

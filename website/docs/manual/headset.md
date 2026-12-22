@@ -6,7 +6,7 @@ sidebar_position: 2
 
 # Headset
 
-![A página Headset](/img/screenshots/headset.png)
+![A página Headset](/img/screenshots/pt/headset.png)
 
 Configurações gravadas no próprio headset. O headset não deixa ler essas configurações de volta, então o Sintonia guarda os valores e reaplica tudo sempre que o headset liga.
 

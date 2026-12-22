@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # Mixer
 
-![A página Mixer](/img/screenshots/mixer.png)
+![A página Mixer](/img/screenshots/pt/mixer.png)
 
 ## Canais
 

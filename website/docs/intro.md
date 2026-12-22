@@ -11,9 +11,9 @@ O **Sintonia** é um app para Linux que controla o headset sem fio **SteelSeries
 
 > O Sintonia é um projeto independente, **sem ligação com a SteelSeries**.
 
-![A página Mixer](/img/screenshots/mixer.png)
+![A página Mixer](/img/screenshots/pt/mixer.png)
 
-## O que ele faz (v0.7)
+## O que ele faz (v0.8)
 
 | Recurso | Onde |
 |---|---|

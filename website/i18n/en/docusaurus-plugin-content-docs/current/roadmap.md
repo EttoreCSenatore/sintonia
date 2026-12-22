@@ -33,7 +33,8 @@ Status: ✅ done · 🔬 done, needs a hardware check · ⏳ next · 📋 planne
 - ✅ GTK4 / libadwaita window: Mixer, Headset, Mic, Equalizer, Routing pages
 - ✅ Tray icon (StatusNotifierItem, works on KDE): battery, low-battery icon, open/quit
 - ✅ Notifications: low battery (15 %, 5 %), charging done
-- ✅ Settings in the style of OMEN Gaming Hub: start with the system, start minimized, tray, default devices, battery notifications, About (v0.7)
+- ✅ Light/dark theme, app in English and Portuguese, service status in Settings, modelled on [OMEN Space](https://github.com/omenspace/omen-space) (v0.8)
+- ✅ Settings: start with the system, start minimized, tray, default devices, battery notifications, About (v0.7)
 - 📋 Quick mute and wheel readout in the tray menu; headset on/off notifications
 
 ## S3 — Sonar EQ (v0.3)
