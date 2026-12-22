@@ -4,7 +4,7 @@
 
 App para Linux que controla o headset sem fio **SteelSeries Arctis Nova 7**, que não tem software oficial no Linux. Faz o que o SteelSeries GG e o Sonar fazem no Windows, e um pouco mais. Escrito em Rust, com áudio pelo PipeWire. Software livre (AGPL-3.0-or-later), sem ligação com a SteelSeries.
 
-**Estado:** v0.8.0, testado no Nova 7 (`1038:22a1`, firmware 2.31) com PipeWire 1.6 no KDE Plasma.
+**Estado:** v0.8.1, testado no Nova 7 (`1038:22a1`, firmware 2.31) com PipeWire 1.6 no KDE Plasma.
 
 ![A página Mixer](website/static/img/screenshots/pt/mixer.png)
 

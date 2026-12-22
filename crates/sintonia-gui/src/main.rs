@@ -349,7 +349,7 @@ fn build(app: &adw::Application, show: bool) {
                 Err(e) => {
                     banner.set_title(&trf(
                         "Can’t reach the Sintonia service. {error}",
-                        &[("error", e)],
+                        &[("error", &tr(e))],
                     ));
                     banner.set_revealed(true);
                     (tr("Service not running").to_owned(), false)

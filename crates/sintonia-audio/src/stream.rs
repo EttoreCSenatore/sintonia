@@ -7,17 +7,16 @@
 //! before the channel volume, wheel, EQ and surround, so the stream mix is
 //! independent of what you hear. Gains are live params.
 
-use std::collections::HashSet;
-use std::process::{Child, Command};
+use std::process::Child;
 use std::thread::sleep;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use sintonia_ipc::mic::MIC_SOURCE;
 use sintonia_ipc::stream::STREAM_SOURCE;
 use sintonia_ipc::{Channel, StreamSettings};
 
-use super::{CONF_HEADER, q, set_props, sink_name};
+use super::{CONF_HEADER, links, q, set_props, sink_name};
 
 pub(crate) const INPUT: &str = "sintonia_stream_in";
 
@@ -109,7 +108,7 @@ fn params(s: &StreamSettings) -> String {
 /// Which input of the mix each existing output port should feed.
 /// Stereo channels: FL -> L, FR -> R. Game in 7.1: sides and rears join
 /// their side, the centre goes to both, LFE is left out.
-fn wanted_links(outputs: &str) -> Vec<(String, String)> {
+fn wanted_links(outputs: &str) -> Vec<links::Link> {
     let mut want = Vec::new();
     for (i, ch) in Channel::ALL.into_iter().enumerate() {
         let (l, r) = (
@@ -136,28 +135,6 @@ fn wanted_links(outputs: &str) -> Vec<(String, String)> {
     want
 }
 
-fn pw_link(args: &[&str]) -> Result<String> {
-    let out = Command::new("pw-link")
-        .args(args)
-        .output()
-        .context("running pw-link")?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// Existing links as (output port, input port).
-pub fn current_links() -> Result<HashSet<(String, String)>> {
-    let mut set = HashSet::new();
-    let mut from = String::new();
-    for line in pw_link(&["-l"])?.lines() {
-        if !line.starts_with(' ') {
-            from = line.to_owned();
-        } else if let Some(to) = line.trim().strip_prefix("|-> ") {
-            set.insert((from.clone(), to.to_owned()));
-        }
-    }
-    Ok(set)
-}
-
 /// The running stream mix. Dropping it removes "Sintonia Stream".
 pub struct StreamMix {
     child: Child,
@@ -174,7 +151,7 @@ impl StreamMix {
             wanted: false,
         };
         for _ in 0..50 {
-            if pw_link(&["-i"])?
+            if links::inputs()?
                 .lines()
                 .any(|l| l == format!("{INPUT}:input_AUX0"))
             {
@@ -202,22 +179,19 @@ impl StreamMix {
             return self.link();
         }
         let prefix = format!("{INPUT}:");
-        for (from, to) in current_links()? {
+        for (from, to) in links::current()? {
             if to.starts_with(&prefix) {
-                Command::new("pw-link").args(["-d", &from, &to]).output()?;
+                links::disconnect(&from, &to)?;
             }
         }
         Ok(())
     }
 
     fn link(&mut self) -> Result<()> {
-        let have = current_links()?;
-        for (from, to) in wanted_links(&pw_link(&["-o"])?) {
-            if !have.contains(&(from.clone(), to.clone())) {
-                let r = Command::new("pw-link").args([&from, &to]).output()?;
-                if !r.status.success() {
-                    bail!("cannot link {from} to {to}");
-                }
+        let have = links::current()?;
+        for link in wanted_links(&links::outputs()?) {
+            if !have.contains(&link) {
+                links::connect(&link.0, &link.1)?;
             }
         }
         Ok(())

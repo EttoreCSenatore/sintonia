@@ -9,6 +9,7 @@
 //! Every EQ change is a live parameter update; nothing is rebuilt, so
 //! playback is never interrupted.
 
+mod links;
 mod mic;
 mod stream;
 
@@ -26,7 +27,7 @@ pub struct Recorded {
 
 pub fn recorded() -> Result<Recorded> {
     use sintonia_ipc::{mic::MIC_SOURCE, stream::STREAM_SOURCE};
-    let links = stream::current_links()?;
+    let links = links::current()?;
     let feeds = |node: &str, except: &str| {
         let (node, except) = (format!("{node}:"), format!("{except}:"));
         links

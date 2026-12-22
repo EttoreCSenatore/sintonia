@@ -20,7 +20,7 @@ As configurações do app abrem na **engrenagem** do topo da janela, com **Ctrl+
 | Iniciar minimizado | ligado | no login aparece só o ícone da bandeja, sem a janela |
 | Manter rodando na bandeja | ligado | fechar a janela deixa o Sintonia na bandeja; para sair, use o menu da bandeja |
 
-**Estado do serviço** mostra se o `sintoniad` está rodando. Se ele parar, aparece o botão **Iniciar**, e as opções que dependem dele ficam bloqueadas até ele voltar.
+**Estado do serviço** mostra se o `sintoniad` está rodando. Se ele parar ou travar, aparece o botão **Iniciar**, e as opções que dependem dele ficam bloqueadas até ele voltar.
 
 Tema e idioma ficam em `~/.config/sintonia/window.json`. Os nomes dos canais e dos presets prontos e a linha de comando continuam em inglês.
 
@@ -39,7 +39,7 @@ Ao desligar, a saída padrão volta para o headset e a entrada para a anterior (
 
 | Opção | Padrão |
 |---|---|
-| Bateria baixa | ligado, avisa em 15 % e de novo em 5 % |
+| Bateria baixa | ligado, avisa em 15 %, de novo em 5 %, e ao ligar o headset já abaixo do nível |
 | Avisar em | 15 % (de 5 a 50 %) |
 | Carga completa | ligado |
 

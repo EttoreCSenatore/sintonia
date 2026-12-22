@@ -20,7 +20,7 @@ App settings open from the **gear** at the top of the window, with **Ctrl+,** or
 | Start minimized | on | only the tray icon appears at login, not the window |
 | Keep running in the tray | on | closing the window leaves Sintonia in the tray; quit from the tray menu |
 
-**Service status** shows whether `sintoniad` is running. If it stops, a **Start** button appears, and the options that depend on it are locked until it is back.
+**Service status** shows whether `sintoniad` is running. If it stops or hangs, a **Start** button appears, and the options that depend on it are locked until it is back.
 
 Theme and language are kept in `~/.config/sintonia/window.json`. Channel names, built-in preset names and the command line stay in English.
 
@@ -39,7 +39,7 @@ When you turn one off, the default output goes back to the headset and the input
 
 | Option | Default |
 |---|---|
-| Low battery | on, warns at 15 % and again at 5 % |
+| Low battery | on, warns at 15 % and again at 5 %, and when the headset turns on already below the level |
 | Warn at | 15 % (5 to 50 %) |
 | Fully charged | on |
 

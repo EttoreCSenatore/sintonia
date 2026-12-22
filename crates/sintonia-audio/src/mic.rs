@@ -12,18 +12,26 @@
 //!    record from: gain and the 10-band EQ, all live params.
 //!    It never restarts for a settings change, so apps keep their mic.
 
-use std::process::{Child, Command};
+use std::process::Child;
 use std::thread::sleep;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use sintonia_ipc::{ChannelEq, MicSettings};
 
-use super::{CONF_HEADER, HEADSET_SINK_HINT, eq_graph, eq_params, pactl_json, q, set_props};
+use super::{CONF_HEADER, HEADSET_SINK_HINT, eq_graph, eq_params, links, pactl_json, q, set_props};
 
 use sintonia_ipc::mic::{MIC_CLEAN as CLEAN_OUT, MIC_SOURCE};
 
 const CHAIN_IN: &str = "sintonia_mic_in";
+
+/// The ports of the link from stage 1 to stage 2.
+fn stage_link() -> links::Link {
+    (
+        format!("{CLEAN_OUT}:output_MONO"),
+        format!("{CHAIN_IN}:input_MONO"),
+    )
+}
 
 /// Name of the headset's ALSA microphone source, if PipeWire has it.
 pub fn find_headset_source() -> Result<Option<String>> {
@@ -183,13 +191,8 @@ impl MicChain {
         match (wanted, linked()) {
             (true, false) => self.link(),
             (false, true) => {
-                let out = format!("{CLEAN_OUT}:output_MONO");
-                let inp = format!("{CHAIN_IN}:input_MONO");
-                Command::new("pw-link")
-                    .args(["-d", &out, &inp])
-                    .output()
-                    .context("running pw-link")?;
-                Ok(())
+                let (out, inp) = stage_link();
+                links::disconnect(&out, &inp)
             }
             _ => Ok(()),
         }
@@ -197,13 +200,10 @@ impl MicChain {
 
     /// Wait until both stages' ports exist.
     fn wait_ports(&self) -> Result<()> {
-        let (out, inp) = (
-            format!("{CLEAN_OUT}:output_MONO"),
-            format!("{CHAIN_IN}:input_MONO"),
-        );
+        let (out, inp) = stage_link();
         for _ in 0..50 {
-            if pw_link(&["-o"])?.lines().any(|l| l == out)
-                && pw_link(&["-i"])?.lines().any(|l| l == inp)
+            if links::outputs()?.lines().any(|l| l == out)
+                && links::inputs()?.lines().any(|l| l == inp)
             {
                 return Ok(());
             }
@@ -214,24 +214,12 @@ impl MicChain {
 
     /// Wait for both stages' ports, then connect stage 1 to stage 2.
     fn link(&mut self) -> Result<()> {
-        let (out, inp) = (
-            format!("{CLEAN_OUT}:output_MONO"),
-            format!("{CHAIN_IN}:input_MONO"),
-        );
-        for _ in 0..50 {
-            let o = pw_link(&["-o"])?;
-            let i = pw_link(&["-i"])?;
-            if o.lines().any(|l| l == out) && i.lines().any(|l| l == inp) {
-                if linked() {
-                    return Ok(());
-                }
-                let r = Command::new("pw-link")
-                    .args([&out, &inp])
-                    .output()
-                    .context("running pw-link")?;
-                if r.status.success() || linked() {
-                    return Ok(());
-                }
+        self.wait_ports()?;
+        let (out, inp) = stage_link();
+        // A failure here restarts the mic: give a passing one another chance.
+        for _ in 0..5 {
+            if links::connect(&out, &inp).is_ok() {
+                return Ok(());
             }
             sleep(Duration::from_millis(100));
         }
@@ -239,28 +227,9 @@ impl MicChain {
     }
 }
 
-fn pw_link(args: &[&str]) -> Result<String> {
-    let out = Command::new("pw-link")
-        .args(args)
-        .output()
-        .context("running pw-link")?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
 /// Is stage 1's output connected to stage 2's input?
 fn linked() -> bool {
-    let Ok(list) = pw_link(&["-l"]) else {
-        return false;
-    };
-    let mut in_clean = false;
-    for line in list.lines() {
-        if !line.starts_with(' ') {
-            in_clean = line == format!("{CLEAN_OUT}:output_MONO");
-        } else if in_clean && line.trim() == format!("|-> {CHAIN_IN}:input_MONO") {
-            return true;
-        }
-    }
-    false
+    links::current().is_ok_and(|l| l.contains(&stage_link()))
 }
 
 impl Drop for MicChain {
