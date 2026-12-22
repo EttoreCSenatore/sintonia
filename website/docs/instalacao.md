@@ -46,8 +46,9 @@ Abra **Sintonia** pelo menu de apps ou clique no ícone da bandeja. No seu app d
 ```bash
 git pull
 ./dist/install.sh
-systemctl --user restart sintoniad
 ```
+
+O script reinicia o serviço (o som para por um instante) e mantém suas escolhas de **Iniciar com o sistema** e **Iniciar minimizado**. Depois, saia do Sintonia pela bandeja e abra de novo para usar a janela nova.
 
 ## Desinstalar
 

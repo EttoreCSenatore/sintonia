@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
-use sintonia_ipc::{Channel, Request, State, StreamLevel, StreamSettings};
+use sintonia_ipc::{Channel, LevelPatch, Request, State, StreamLevel, StreamPatch};
 
 use crate::ctx::CtxRef;
 use crate::pages::Updater;
@@ -41,28 +41,21 @@ impl LevelRow {
         me
     }
 
-    fn read(&self) -> StreamLevel {
-        StreamLevel {
-            volume: self.scale.value().round() as u8,
-            mute: self.mute.is_active(),
-        }
-    }
-
     fn show(&self, l: StreamLevel) {
         self.scale.set_value(l.volume as f64);
         self.mute.set_active(l.mute);
-        self.style();
+        style_mute(&self.mute, &self.scale);
     }
+}
 
-    fn style(&self) {
-        let muted = self.mute.is_active();
-        self.mute.set_icon_name(if muted {
-            "audio-volume-muted-symbolic"
-        } else {
-            "audio-volume-high-symbolic"
-        });
-        self.scale.set_sensitive(!muted);
-    }
+fn style_mute(mute: &gtk::ToggleButton, scale: &gtk::Scale) {
+    let muted = mute.is_active();
+    mute.set_icon_name(if muted {
+        "audio-volume-muted-symbolic"
+    } else {
+        "audio-volume-high-symbolic"
+    });
+    scale.set_sensitive(!muted);
 }
 
 pub fn group(ctx: &CtxRef) -> (adw::PreferencesGroup, Updater) {
@@ -87,38 +80,49 @@ pub fn group(ctx: &CtxRef) -> (adw::PreferencesGroup, Updater) {
 
     let rows = Rc::new((enabled, channels, mic));
     let touched: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
+    // Each control sends only its own value.
     let send = {
-        let (ctx, rows, touched) = (ctx.clone(), rows.clone(), touched.clone());
-        Rc::new(move || {
-            let (enabled, channels, mic) = &*rows;
-            for (_, r) in channels {
-                r.style();
-            }
-            mic.style();
+        let (ctx, touched) = (ctx.clone(), touched.clone());
+        Rc::new(move |patch: StreamPatch| {
             if ctx.updating.get() {
                 return;
             }
             touched.set(Some(Instant::now()));
-            let mut s = StreamSettings {
-                enabled: enabled.is_active(),
-                mic: mic.read(),
-                ..Default::default()
-            };
-            for (ch, r) in channels {
-                *s.level_mut(*ch) = r.read();
-            }
-            ctx.send(Request::SetStream { stream: s });
+            ctx.send(Request::SetStream { stream: patch });
         })
     };
     {
         let (enabled, channels, mic) = &*rows;
         let f = send.clone();
-        enabled.connect_active_notify(move |_| f());
-        for r in channels.iter().map(|(_, r)| r).chain([mic]) {
+        enabled.connect_active_notify(move |r| {
+            f(StreamPatch {
+                enabled: Some(r.is_active()),
+                ..Default::default()
+            })
+        });
+        let levels = channels.iter().map(|(ch, r)| (Some(*ch), r));
+        for (ch, r) in levels.chain([(None, mic)]) {
             let f = send.clone();
-            r.scale.connect_value_changed(move |_| f());
-            let f = send.clone();
-            r.mute.connect_toggled(move |_| f());
+            r.scale.connect_value_changed(move |s| {
+                f(StreamPatch::level(
+                    ch,
+                    LevelPatch {
+                        volume: Some(s.value().round() as u8),
+                        mute: None,
+                    },
+                ))
+            });
+            let (f, scale) = (send.clone(), r.scale.clone());
+            r.mute.connect_toggled(move |b| {
+                style_mute(b, &scale);
+                f(StreamPatch::level(
+                    ch,
+                    LevelPatch {
+                        volume: None,
+                        mute: Some(b.is_active()),
+                    },
+                ))
+            });
         }
     }
 

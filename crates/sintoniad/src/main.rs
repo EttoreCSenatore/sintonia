@@ -107,7 +107,9 @@ fn device_loop(shared: SharedRef, tx: Sender<DevMsg>, rx: Receiver<DevMsg>) {
                     s.device = None;
                     s.status = None;
                 }
-                drain_settings(&shared, &rx);
+                // Settings are already saved and restored on connect: drop
+                // queued ones, and any late word from the old readers.
+                while rx.try_recv().is_ok() {}
                 thread::sleep(Duration::from_secs(2));
                 continue;
             }
@@ -164,23 +166,6 @@ fn spawn_reader(mut reader: sintonia_device::HeadsetReader, tx: Sender<DevMsg>) 
     });
 }
 
-/// While no headset is present, settings still get saved for later.
-fn drain_settings(shared: &SharedRef, rx: &Receiver<DevMsg>) {
-    while let Ok(msg) = rx.try_recv() {
-        if let DevMsg::Apply(s) = msg {
-            remember(shared, s);
-        }
-    }
-}
-
-fn remember(shared: &SharedRef, s: Setting) {
-    let mut g = shared.lock().unwrap();
-    g.config.remember(s);
-    if let Err(e) = g.config.save() {
-        log(format!("cannot save config: {e:#}"));
-    }
-}
-
 fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) {
     let poll = Duration::from_millis(shared.lock().unwrap().config.poll_ms.max(50));
     let mut next_poll = Instant::now();
@@ -204,7 +189,6 @@ fn run_device(shared: &SharedRef, headset: &mut Headset, rx: &Receiver<DevMsg>) 
                 if let Err(e) = headset.apply(&setting) {
                     log(format!("cannot apply {setting:?}: {e}"));
                 }
-                remember(shared, setting);
             }
             DevMsg::Report(Report::Status(status)) => {
                 // Headset turned on (or first seen): restore its settings.
@@ -293,9 +277,10 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
             (None, _) => true,
         };
         if needs_restart {
+            let ours = output_is_ours();
             if mixer.take().is_some() {
                 log("virtual channels stopped (headset audio went away)");
-                restore_default(&mut previous_default);
+                restore_default(&mut previous_default, ours);
             }
             match headset_sink {
                 Some(sink) => match start_audio(shared, &sink, &mut previous_default) {
@@ -303,7 +288,9 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
                         *mixer = Some(m);
                         shared.lock().unwrap().audio_error = None;
                         if !watching {
-                            watching = start_router(shared).is_ok();
+                            watching = true;
+                            let shared = shared.clone();
+                            audio::watch_new_streams(move |idx| route_stream(&shared, idx));
                         }
                     }
                     Err(e) => set_audio_error(shared, format!("{e:#}")),
@@ -331,11 +318,10 @@ fn audio_loop(shared: &SharedRef, running: &AtomicBool) {
             }
         }
     }
+    let ours = output_is_ours();
     MIXER.lock().unwrap().take();
-    restore_default(&mut previous_default);
-    if MIC.lock().unwrap().take().is_some() {
-        restore_default_source();
-    }
+    restore_default(&mut previous_default, ours);
+    stop_mic(&mut MIC.lock().unwrap());
     STREAM.lock().unwrap().take();
 }
 
@@ -375,7 +361,6 @@ fn stream_tick(shared: &SharedRef) {
     g.stream_error = error;
 }
 
-/// Start, check or stop "Sintonia Mic" to match the settings.
 /// Link the mic processing and the stream mix only while something records
 /// them. Unlinked they stay idle, and so do the headset mic and idle
 /// channels: no CPU spent on audio nobody hears.
@@ -430,6 +415,7 @@ fn watch_links() -> Receiver<()> {
     rx
 }
 
+/// Start, check or stop "Sintonia Mic" to match the settings.
 fn mic_tick(shared: &SharedRef) {
     let (settings, eq, make_default) = {
         let g = shared.lock().unwrap();
@@ -441,9 +427,8 @@ fn mic_tick(shared: &SharedRef) {
     };
     let mut mic = MIC.lock().unwrap();
     if !settings.enabled {
-        if mic.take().is_some() {
+        if stop_mic(&mut mic) {
             log("Sintonia Mic stopped");
-            restore_default_source();
         }
         shared.lock().unwrap().mic_error = None;
         return;
@@ -455,6 +440,7 @@ fn mic_tick(shared: &SharedRef) {
     {
         return;
     }
+    let ours = input_is_ours();
     if mic.take().is_some() {
         log("Sintonia Mic stopped (restarting)");
     }
@@ -479,7 +465,9 @@ fn mic_tick(shared: &SharedRef) {
             None
         }
         Err(e) => {
-            restore_default_source();
+            if ours {
+                restore_default_source();
+            }
             Some(format!("{e:#}"))
         }
     };
@@ -490,6 +478,22 @@ fn mic_tick(shared: &SharedRef) {
         log(msg);
     }
     g.mic_error = error;
+}
+
+/// Is Sintonia Mic the default input? Asked before stopping it: a mic the
+/// user picked instead (say, a USB one) must stay the default.
+fn input_is_ours() -> bool {
+    audio::default_source().is_ok_and(|s| s == sintonia_ipc::mic::MIC_SOURCE)
+}
+
+/// Stop Sintonia Mic; true if it was running.
+fn stop_mic(mic: &mut Option<audio::MicChain>) -> bool {
+    let ours = input_is_ours();
+    let was_running = mic.take().is_some();
+    if was_running && ours {
+        restore_default_source();
+    }
+    was_running
 }
 
 /// Give the default input back: the one from before Sintonia Mic, or the
@@ -547,32 +551,52 @@ fn start_audio(
     Ok(mixer)
 }
 
-fn restore_default(previous: &mut Option<String>) {
+/// Is one of our channels the default output? Asked before stopping them:
+/// if the user picked something else meanwhile, that choice stays.
+fn output_is_ours() -> bool {
+    audio::default_sink().is_ok_and(|s| s.starts_with("sintonia_"))
+}
+
+fn restore_default(previous: &mut Option<String>, ours: bool) {
     if let Some(name) = previous.take()
+        && ours
         && audio::set_default_sink(&name).is_ok()
     {
         log(format!("default output restored to {name}"));
     }
 }
 
-fn start_router(shared: &SharedRef) -> Result<()> {
-    let shared = shared.clone();
-    audio::watch_new_streams(move |idx| route_stream(&shared, idx))
-}
-
+/// Send a new app to the channel its rule says, if any.
 fn route_stream(shared: &SharedRef, index: u32) {
     let Ok(Some(text)) = audio::stream_match_text(index) else {
         return;
     };
-    let target = shared.lock().unwrap().config.route_for(&text);
-    if let Some(ch) = target
-        && let Err(e) = audio::move_stream(index, ch)
-    {
+    let Some(ch) = shared.lock().unwrap().config.route_for(&text) else {
+        return;
+    };
+    // A move made while the session manager is still connecting a new stream
+    // is accepted but then undone (about 1 in 3), or fails with "no such
+    // entity". So look again a moment later, off the caller's thread.
+    thread::spawn(move || {
+        let mut result = Ok(());
+        for wait in [150, 150, 300, 600] {
+            result = audio::move_stream(index, ch);
+            thread::sleep(Duration::from_millis(wait));
+            let Ok(streams) = audio::streams() else {
+                continue;
+            };
+            match streams.iter().find(|s| s.index == index) {
+                None => return, // the app stopped playing
+                Some(s) if s.channel == Some(ch) => return,
+                Some(_) => {}
+            }
+        }
+        let why = result.map_or_else(|e| format!("{e:#}"), |()| "it was moved back".into());
         log(format!(
-            "cannot route stream {index} to {}: {e:#}",
+            "cannot route stream {index} to {}: {why}",
             ch.as_str()
         ));
-    }
+    });
 }
 
 // ------------------------------------------------------------------- IPC
@@ -620,6 +644,11 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
         Request::GetState => Response::State(state(shared)),
         Request::Set { setting } => {
             sintonia_device::encode(&setting)?; // validate before queueing
+            // Saved before replying, so the next GetState already shows it;
+            // queued under the same lock, so both keep the same order.
+            let mut g = shared.lock().unwrap();
+            g.config.remember(setting);
+            g.config.save()?;
             dev.send(DevMsg::Apply(setting))?;
             Response::Ok
         }
@@ -646,12 +675,14 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
         }
         Request::SetEq { channel, eq } => {
             let eq = eq.normalized();
+            // Held throughout: the last EQ saved is also the last applied.
+            let mut mixer = MIXER.lock().unwrap();
             {
                 let mut g = shared.lock().unwrap();
                 g.config.eq.insert(channel, eq.clone());
                 g.config.save()?;
             }
-            if let Some(m) = MIXER.lock().unwrap().as_mut() {
+            if let Some(m) = mixer.as_mut() {
                 m.set_eq(channel, &eq)?; // otherwise saved; applied when channels start
             }
             Response::Ok
@@ -677,25 +708,22 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             Response::Ok
         }
         Request::SetMic { mic } => {
-            let mic = mic.clamped();
-            let eq = {
+            {
                 let mut g = shared.lock().unwrap();
-                g.config.mic = mic;
+                mic.apply(&mut g.config.mic);
+                g.config.mic = g.config.mic.clamped();
                 g.config.save()?;
-                g.config.mic_eq.clone()
-            };
-            apply_mic(shared, &mic, &eq)?;
+            }
+            apply_mic(shared)?;
             Response::Ok
         }
         Request::SetMicEq { eq } => {
-            let eq = eq.normalized();
-            let mic = {
+            {
                 let mut g = shared.lock().unwrap();
-                g.config.mic_eq = eq.clone();
+                g.config.mic_eq = eq.normalized();
                 g.config.save()?;
-                g.config.mic
-            };
-            apply_mic(shared, &mic, &eq)?;
+            }
+            apply_mic(shared)?;
             Response::Ok
         }
         Request::SetSurround { on } => {
@@ -712,10 +740,17 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
                     g.status.map(|s| (s.chatmix_game, s.chatmix_chat)),
                 )
             };
-            let rebuilt = match MIXER.lock().unwrap().as_mut() {
-                Some(m) => m.set_surround(on, &game_eq)?,
-                None => false, // saved; used when the channels start
+            let result = match MIXER.lock().unwrap().as_mut() {
+                Some(m) => m.set_surround(on, &game_eq),
+                None => Ok(false), // saved; used when the channels start
             };
+            if result.is_err() {
+                // The channels are about to restart: not into what just failed.
+                let mut g = shared.lock().unwrap();
+                g.config.surround = !on;
+                g.config.save()?;
+            }
+            let rebuilt = result?;
             if rebuilt {
                 log(format!("Game surround {}", if on { "on" } else { "off" }));
                 // Game's sink and output came back new: restore what lived on them.
@@ -731,15 +766,26 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
         Request::SetStream { stream } => {
             {
                 let mut g = shared.lock().unwrap();
-                g.config.stream = stream;
+                let was = g.config.stream.enabled;
+                stream.apply(&mut g.config.stream);
                 g.config.save()?;
-            }
-            let running = match STREAM.lock().unwrap().as_mut() {
-                Some(s) if stream.enabled => {
-                    s.update(&stream)?;
-                    true
+                if g.config.stream.enabled != was {
+                    log(format!(
+                        "streamer mode turned {}",
+                        if was { "off" } else { "on" }
+                    ));
                 }
-                _ => false,
+            }
+            let running = {
+                let mut guard = STREAM.lock().unwrap();
+                let now = shared.lock().unwrap().config.stream;
+                match guard.as_mut() {
+                    Some(s) if now.enabled => {
+                        s.update(&now)?;
+                        true
+                    }
+                    _ => false,
+                }
             };
             if !running {
                 stream_tick(shared); // start or stop it
@@ -747,13 +793,13 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             Response::Ok
         }
         Request::SetApp { app } => {
-            let app = app.clamped();
-            let before = {
+            let (before, app) = {
                 let mut g = shared.lock().unwrap();
                 let before = g.config.app;
-                g.config.app = app;
+                app.apply(&mut g.config.app);
+                g.config.app = g.config.app.clamped();
                 g.config.save()?;
-                before
+                (before, g.config.app)
             };
             // Default devices follow the switches right away.
             if app.make_default_output != before.make_default_output
@@ -761,7 +807,9 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             {
                 if app.make_default_output {
                     audio::set_default_sink(&audio::sink_name(Channel::Game))?;
-                } else if let Some(sink) = audio::find_headset_sink()? {
+                } else if output_is_ours()
+                    && let Some(sink) = audio::find_headset_sink()?
+                {
                     audio::set_default_sink(&sink)?;
                 }
             }
@@ -769,7 +817,7 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
             {
                 if app.make_default_input {
                     audio::set_default_source(sintonia_ipc::mic::MIC_SOURCE)?;
-                } else {
+                } else if input_is_ours() {
                     restore_default_source();
                 }
             }
@@ -783,16 +831,18 @@ fn handle(req: Request, shared: &SharedRef, dev: &Sender<DevMsg>) -> Result<Resp
 }
 
 /// Apply saved mic settings now (starting or stopping it if needed).
-fn apply_mic(
-    shared: &SharedRef,
-    mic: &sintonia_ipc::MicSettings,
-    eq: &sintonia_ipc::ChannelEq,
-) -> Result<()> {
+fn apply_mic(shared: &SharedRef) -> Result<()> {
     let running = {
         let mut guard = MIC.lock().unwrap();
+        // Read once MIC is ours: with several requests, the last one saved
+        // is also the last one applied.
+        let (mic, eq) = {
+            let g = shared.lock().unwrap();
+            (g.config.mic, g.config.mic_eq.clone())
+        };
         match guard.as_mut() {
             Some(m) if mic.enabled => {
-                m.update(mic, eq)?;
+                m.update(&mic, &eq)?;
                 true
             }
             _ => false,

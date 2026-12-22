@@ -21,6 +21,7 @@ Requisitos e comandos estão em [Desenvolvimento](https://ettorecsenatore.github
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+scripts/teste-integracao.sh
 python3 -I scripts/checar-fixacao.py
 ```
 
@@ -54,6 +55,7 @@ Requirements and commands are in [Development](https://ettorecsenatore.github.io
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+scripts/teste-integracao.sh
 python3 -I scripts/checar-fixacao.py
 ```
 

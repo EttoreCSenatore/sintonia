@@ -11,9 +11,12 @@ sidebar_position: 3
 ```bash
 cargo build
 cargo test
+scripts/teste-integracao.sh
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
 ```
+
+`teste-integracao.sh` roda o serviço de verdade num PipeWire separado do seu, sem placas de som nem o headset (precisa de `bubblewrap`, `wireplumber` e `pactl`/`pacat`). Ele cobre roteamento, reinício do servidor de som, dispositivos padrão e o editor de EQ. Seu som e suas configurações não são tocados.
 
 Para rodar a versão de desenvolvimento no lugar da instalada:
 

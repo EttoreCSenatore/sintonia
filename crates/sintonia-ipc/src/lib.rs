@@ -11,12 +11,12 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
-pub use app::AppSettings;
+pub use app::{AppPatch, AppSettings};
 pub use eq::{Band, ChannelEq, FilterKind};
-pub use mic::MicSettings;
+pub use mic::{MicPatch, MicSettings};
 use serde::{Deserialize, Serialize};
 pub use sintonia_device::{CallAction, Setting, Status};
-pub use stream::{StreamLevel, StreamSettings};
+pub use stream::{LevelPatch, StreamLevel, StreamPatch, StreamSettings};
 
 /// Virtual output channels, like Sonar's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
@@ -99,9 +99,9 @@ pub enum Request {
     DeleteEqPreset {
         name: String,
     },
-    /// Microphone processing ("Sintonia Mic").
+    /// Microphone processing ("Sintonia Mic"): the fields to change.
     SetMic {
-        mic: MicSettings,
+        mic: MicPatch,
     },
     /// Parametric EQ on the processed microphone.
     SetMicEq {
@@ -111,13 +111,13 @@ pub enum Request {
     SetSurround {
         on: bool,
     },
-    /// Streamer mode: the "Sintonia Stream" mix for OBS.
+    /// Streamer mode: the "Sintonia Stream" mix for OBS (fields to change).
     SetStream {
-        stream: StreamSettings,
+        stream: StreamPatch,
     },
-    /// App-wide settings (Settings dialog).
+    /// App-wide settings (Settings dialog): the fields to change.
     SetApp {
-        app: AppSettings,
+        app: AppPatch,
     },
 }
 

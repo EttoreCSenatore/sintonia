@@ -4,8 +4,21 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22
+
 ### Fixed / Corrigido
+- **Apps sometimes missed their channel**: a rule's move could be undone while the app was still connecting (about 1 start in 3 in testing). Sintonia now checks that it stuck. / **Apps às vezes não iam para o canal certo**: a regra podia ser desfeita enquanto o app ainda conectava (cerca de 1 em cada 3 vezes nos testes). O Sintonia agora confere se a mudança ficou.
+- **Routing stopped after a sound server restart**, until Sintonia was restarted. / **O roteamento parava depois que o servidor de som reiniciava**, até reiniciar o Sintonia.
+- **An EQ edit could land on another channel** when switching channels right after it. / **Um ajuste de EQ podia ir para outro canal** ao trocar de canal logo depois.
+- **Your own default mic or output is kept** when Sintonia stops, if you picked another one. / **Seu microfone ou saída padrão é mantido** quando o Sintonia para, se você escolheu outro.
+- **Each control changes only its own value**, so an outdated window no longer overwrites other settings. / **Cada controle muda só o próprio valor**, então uma janela desatualizada não sobrescreve mais outras configurações.
+- Headset controls no longer jump back for a moment after a change. / Os controles do headset não voltam mais por um instante depois de uma mudança.
+- If switching surround fails, all channels come back instead of Game staying missing. / Se a troca do surround falhar, todos os canais voltam, em vez de o Game sumir.
+- `install.sh` keeps your autostart choices on updates, and updates the udev rule when it changes. / `install.sh` mantém suas escolhas de início automático ao atualizar e atualiza a regra udev quando ela muda.
 - **The tray icon kept the NVIDIA GPU awake on hybrid laptops**: GTK's default Vulkan renderer and NVIDIA's EGL opened `/dev/nvidia*`, so the dGPU could not runtime-suspend (RTD3) while Sintonia sat in the tray. On machines with an NVIDIA card plus an Intel/AMD one, the app now draws with GL through Mesa on the integrated GPU, and the hidden tray opens no GPU at all. `GSK_RENDERER`, `__EGL_VENDOR_LIBRARY_*`, `DRI_PRIME` or `prime-run` set by you still win. / **O ícone da bandeja mantinha a GPU NVIDIA acordada em notebooks híbridos**: o renderizador Vulkan padrão do GTK e o EGL da NVIDIA abriam `/dev/nvidia*`, então a dGPU não conseguia suspender (RTD3) enquanto o Sintonia ficava na bandeja. Em máquinas com uma placa NVIDIA mais uma Intel/AMD, o app agora desenha com GL pelo Mesa na GPU integrada, e a bandeja escondida não abre GPU nenhuma. `GSK_RENDERER`, `__EGL_VENDOR_LIBRARY_*`, `DRI_PRIME` ou `prime-run` definidos por você continuam valendo.
+
+### Added / Adicionado
+- `scripts/teste-integracao.sh`: tests the real service on an isolated PipeWire, also in CI. / `scripts/teste-integracao.sh`: testa o serviço de verdade num PipeWire isolado, também na CI.
 
 ## [0.7.1] - 2026-12-13
 

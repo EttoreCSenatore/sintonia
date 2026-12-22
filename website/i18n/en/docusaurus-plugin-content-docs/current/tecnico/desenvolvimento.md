@@ -11,9 +11,12 @@ sidebar_position: 3
 ```bash
 cargo build
 cargo test
+scripts/teste-integracao.sh
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
 ```
+
+`teste-integracao.sh` runs the real service on a PipeWire separate from yours, with no sound cards or headset (it needs `bubblewrap`, `wireplumber` and `pactl`/`pacat`). It covers routing, sound server restarts, default devices and the EQ editor. Your sound and settings are not touched.
 
 To run the development build instead of the installed one:
 

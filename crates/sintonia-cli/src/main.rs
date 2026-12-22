@@ -1,8 +1,8 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use sintonia_ipc::{
-    Band, CallAction, Channel, ChannelEq, EQ_PRESETS as PRESETS, FilterKind, MicSettings, Request,
-    Response, Setting, State, call, eq::builtin_presets,
+    Band, CallAction, Channel, ChannelEq, EQ_PRESETS as PRESETS, FilterKind, LevelPatch, MicPatch,
+    MicSettings, Request, Response, Setting, State, StreamPatch, call, eq::builtin_presets,
 };
 
 #[derive(Parser)]
@@ -512,49 +512,52 @@ fn ceq(channel: Option<Channel>, action: CeqAction) -> Result<()> {
 
 fn mic(action: MicAction) -> Result<()> {
     let state = get_state()?;
-    let mut m = state.mic;
+    let mut m = MicPatch::default();
     match action {
         MicAction::Show => {
             print_mic(&state);
             return Ok(());
         }
-        MicAction::On => m.enabled = true,
-        MicAction::Off => m.enabled = false,
-        MicAction::Noise { state } => m.noise_suppression = on(state),
-        MicAction::Keyboard { state } => m.keyboard_suppression = on(state),
-        MicAction::Agc { state } => m.auto_gain = on(state),
-        MicAction::HighPass { state } => m.high_pass = on(state),
-        MicAction::Gain { db } => m.gain_db = db,
+        MicAction::On => m.enabled = Some(true),
+        MicAction::Off => m.enabled = Some(false),
+        MicAction::Noise { state } => m.noise_suppression = Some(on(state)),
+        MicAction::Keyboard { state } => m.keyboard_suppression = Some(on(state)),
+        MicAction::Agc { state } => m.auto_gain = Some(on(state)),
+        MicAction::HighPass { state } => m.high_pass = Some(on(state)),
+        MicAction::Gain { db } => m.gain_db = Some(db),
     }
     send(Request::SetMic { mic: m })
 }
 
 fn stream(action: StreamAction) -> Result<()> {
     let state = get_state()?;
-    let mut s = state.stream;
-    match action {
+    let enabled = |on| StreamPatch {
+        enabled: Some(on),
+        ..Default::default()
+    };
+    let patch = match action {
         StreamAction::Show => {
             print_stream(&state);
             return Ok(());
         }
-        StreamAction::On => s.enabled = true,
-        StreamAction::Off => s.enabled = false,
-        StreamAction::Volume { source, percent } => {
-            stream_level(&mut s, source).volume = percent.min(150)
-        }
-        StreamAction::Mute { source, state } => stream_level(&mut s, source).mute = on(state),
-    }
-    send(Request::SetStream { stream: s })
-}
-
-fn stream_level(
-    s: &mut sintonia_ipc::StreamSettings,
-    t: EqTarget,
-) -> &mut sintonia_ipc::StreamLevel {
-    match t.channel() {
-        Some(ch) => s.level_mut(ch),
-        None => &mut s.mic,
-    }
+        StreamAction::On => enabled(true),
+        StreamAction::Off => enabled(false),
+        StreamAction::Volume { source, percent } => StreamPatch::level(
+            source.channel(),
+            LevelPatch {
+                volume: Some(percent.min(150)),
+                mute: None,
+            },
+        ),
+        StreamAction::Mute { source, state } => StreamPatch::level(
+            source.channel(),
+            LevelPatch {
+                volume: None,
+                mute: Some(on(state)),
+            },
+        ),
+    };
+    send(Request::SetStream { stream: patch })
 }
 
 fn print_stream(st: &State) {

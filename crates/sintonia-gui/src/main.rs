@@ -303,15 +303,26 @@ fn build(app: &adw::Application, show: bool) {
     };
     let apply = Rc::new(apply);
     let refresh: Rc<dyn Fn()> = {
-        let (busy, apply) = (busy.clone(), apply.clone());
+        let (ctx, busy, apply) = (ctx.clone(), busy.clone(), apply.clone());
         Rc::new(move || {
             if busy.replace(true) {
                 return;
             }
-            let (busy, apply) = (busy.clone(), apply.clone());
+            let (ctx, busy, apply) = (ctx.clone(), busy.clone(), apply.clone());
             glib::spawn_future_local(async move {
-                let result = fetch_state().await;
-                apply(result);
+                loop {
+                    let epoch = ctx.epoch.get();
+                    let result = fetch_state().await;
+                    if ctx.epoch.get() == epoch && ctx.in_flight.get() == 0 {
+                        apply(result);
+                        break;
+                    }
+                    // Something was changed meanwhile: this state may be from
+                    // before it. A request still running refreshes when done.
+                    if ctx.in_flight.get() > 0 {
+                        break;
+                    }
+                }
                 busy.set(false);
             });
         })

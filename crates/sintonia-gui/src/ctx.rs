@@ -12,6 +12,11 @@ pub struct Ctx {
     /// handlers must not send requests back.
     pub updating: Cell<bool>,
     pub refresh: RefCell<Option<Rc<dyn Fn()>>>,
+    /// Requests on their way to the daemon.
+    pub in_flight: Cell<u32>,
+    /// Changes whenever a request starts or ends: a state read across such
+    /// a change may be from before it, so it is not shown.
+    pub epoch: Cell<u64>,
     /// Show the Equalizer page with the mic EQ selected.
     pub open_mic_eq: RefCell<Option<Rc<dyn Fn()>>>,
     /// The latest daemon state (the Settings dialog is built from it).
@@ -29,6 +34,8 @@ impl Ctx {
             toasts,
             updating: Cell::new(false),
             refresh: RefCell::new(None),
+            in_flight: Cell::new(0),
+            epoch: Cell::new(0),
             open_mic_eq: RefCell::new(None),
             select_eq: RefCell::new(None),
             last_state: RefCell::new(None),
@@ -45,12 +52,16 @@ impl Ctx {
             return;
         }
         let ctx = self.clone();
+        ctx.in_flight.set(ctx.in_flight.get() + 1);
+        ctx.epoch.set(ctx.epoch.get() + 1);
         glib::spawn_future_local(async move {
             match gio::spawn_blocking(move || call(&req)).await {
                 Ok(Ok(Response::Error { message })) => ctx.toast(&message),
                 Ok(Err(e)) => ctx.toast(&format!("{e:#}")),
                 _ => {}
             }
+            ctx.in_flight.set(ctx.in_flight.get() - 1);
+            ctx.epoch.set(ctx.epoch.get() + 1);
             let refresh = ctx.refresh.borrow().clone();
             if let Some(refresh) = refresh {
                 refresh();

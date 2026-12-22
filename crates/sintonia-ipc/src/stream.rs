@@ -89,9 +89,116 @@ impl StreamSettings {
     }
 }
 
+/// A change to [`StreamLevel`]: only the fields that are set. Clients send just
+/// what the user touched, so a stale view never overwrites the rest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LevelPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mute: Option<bool>,
+}
+
+impl LevelPatch {
+    pub fn apply(self, s: &mut StreamLevel) {
+        if let Some(v) = self.volume {
+            s.volume = v;
+        }
+        if let Some(v) = self.mute {
+            s.mute = v;
+        }
+    }
+}
+
+/// A change to [`StreamSettings`]: only the fields that are set. Clients send just
+/// what the user touched, so a stale view never overwrites the rest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StreamPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game: Option<LevelPatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat: Option<LevelPatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media: Option<LevelPatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aux: Option<LevelPatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mic: Option<LevelPatch>,
+}
+
+impl StreamPatch {
+    pub fn apply(self, s: &mut StreamSettings) {
+        if let Some(v) = self.enabled {
+            s.enabled = v;
+        }
+        if let Some(p) = self.game {
+            p.apply(&mut s.game);
+        }
+        if let Some(p) = self.chat {
+            p.apply(&mut s.chat);
+        }
+        if let Some(p) = self.media {
+            p.apply(&mut s.media);
+        }
+        if let Some(p) = self.aux {
+            p.apply(&mut s.aux);
+        }
+        if let Some(p) = self.mic {
+            p.apply(&mut s.mic);
+        }
+    }
+}
+
+impl StreamPatch {
+    /// Change one level: a channel's, or the mic's (None).
+    pub fn level(ch: Option<Channel>, level: LevelPatch) -> Self {
+        let mut p = Self::default();
+        *match ch {
+            Some(Channel::Game) => &mut p.game,
+            Some(Channel::Chat) => &mut p.chat,
+            Some(Channel::Media) => &mut p.media,
+            Some(Channel::Aux) => &mut p.aux,
+            None => &mut p.mic,
+        } = Some(level);
+        p
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patches_keep_untouched_values() {
+        let mut s = StreamSettings {
+            enabled: true,
+            ..Default::default()
+        };
+        s.chat.mute = true;
+        let p = StreamPatch::level(
+            Some(Channel::Chat),
+            LevelPatch {
+                volume: Some(40),
+                mute: None,
+            },
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        assert_eq!(json, r#"{"chat":{"volume":40}}"#);
+        serde_json::from_str::<StreamPatch>(&json)
+            .unwrap()
+            .apply(&mut s);
+        assert!(s.enabled && s.chat.mute && s.chat.volume == 40 && s.game.volume == 100);
+        // A client that still sends everything replaces everything.
+        let all = serde_json::to_string(&StreamSettings::default()).unwrap();
+        serde_json::from_str::<StreamPatch>(&all)
+            .unwrap()
+            .apply(&mut s);
+        assert_eq!(s, StreamSettings::default());
+    }
 
     #[test]
     fn gains_and_defaults() {
