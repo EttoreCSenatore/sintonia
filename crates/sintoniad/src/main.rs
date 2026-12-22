@@ -488,12 +488,18 @@ fn input_is_ours() -> bool {
 
 /// Stop Sintonia Mic; true if it was running.
 fn stop_mic(mic: &mut Option<audio::MicChain>) -> bool {
-    let ours = input_is_ours();
-    let was_running = mic.take().is_some();
-    if was_running && ours {
-        restore_default_source();
+    if mic.is_none() {
+        return false;
     }
-    was_running
+    let ours = input_is_ours();
+    mic.take();
+    if ours {
+        restore_default_source();
+    } else {
+        // The user chose another input: that one is remembered next time.
+        PREVIOUS_SOURCE.lock().unwrap().take();
+    }
+    true
 }
 
 /// Give the default input back: the one from before Sintonia Mic, or the
