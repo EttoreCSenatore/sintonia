@@ -41,7 +41,7 @@ impl ksni::Tray for Tray {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         let _ = self.tx.send_blocking(TrayCmd::Toggle);
     }
 
@@ -57,7 +57,7 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: tr("Open Sintonia").into(),
                 icon_name: "audio-headset".into(),
-                activate: Box::new(|t: &mut Self| {
+                activate: Box::new(|t: &mut Self, _token| {
                     let _ = t.tx.send_blocking(TrayCmd::Show);
                 }),
                 ..Default::default()
@@ -66,7 +66,7 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: tr("Settings…").into(),
                 icon_name: "preferences-system".into(),
-                activate: Box::new(|t: &mut Self| {
+                activate: Box::new(|t: &mut Self, _token| {
                     let _ = t.tx.send_blocking(TrayCmd::Settings);
                 }),
                 ..Default::default()
@@ -75,7 +75,7 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: tr("Quit").into(),
                 icon_name: "application-exit".into(),
-                activate: Box::new(|t: &mut Self| {
+                activate: Box::new(|t: &mut Self, _token| {
                     let _ = t.tx.send_blocking(TrayCmd::Quit);
                 }),
                 ..Default::default()
