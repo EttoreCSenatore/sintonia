@@ -1,3 +1,5 @@
+# PAUSADO: `open-pull-requests-limit: 0` desliga as atualizações de versão. Para religar, reverta o commit que pôs
+# esta linha. Alertas e correções de segurança têm configuração própria e não mudam aqui.
 # Dependabot.
 # - cooldown: só propõe uma versão publicada há pelo menos 7 dias (pacotes comprometidos costumam ser
 #   retirados em poucos dias). Correções de segurança não esperam.
@@ -9,7 +11,7 @@ updates:
     directory: /
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       rust-menores:
         update-types: [minor, patch]
@@ -17,7 +19,7 @@ updates:
     directory: /website
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       docs-menores:
         update-types: [minor, patch]
@@ -29,7 +31,7 @@ updates:
     directory: /
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       acoes-menores:
         update-types: [minor, patch]
