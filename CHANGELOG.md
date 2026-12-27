@@ -4,6 +4,9 @@ Formato / Format: [Keep a Changelog](https://keepachangelog.com/), [SemVer](http
 
 ## [Unreleased]
 
+### Security / Segurança
+- The tray icon uses a fixed D-Bus library: a malformed message could cut it off from the desktop ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)). / O ícone da bandeja usa uma biblioteca D-Bus corrigida: uma mensagem malformada podia desconectá-lo da área de trabalho ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
+
 ## [0.8.1] - 2026-12-22
 
 ### Added / Adicionado

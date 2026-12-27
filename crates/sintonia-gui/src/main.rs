@@ -279,7 +279,7 @@ fn build(app: &adw::Application, show: bool) {
     let (tx, rx) = async_channel::unbounded::<TrayCmd>();
     let screenshot = std::env::var("SINTONIA_SCREENSHOT").ok();
     let tray_result = if screenshot.is_some() {
-        Err(ksni::Error::WontShow)
+        Err(ksni::Error::NoHost)
     } else {
         (Tray {
             tx,
